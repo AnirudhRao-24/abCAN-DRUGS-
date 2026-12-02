@@ -1,0 +1,11 @@
+torch>=2.0.0
+numpy>=1.24.3,<2.0.0
+fastapi>=0.100.0
+uvicorn>=0.23.0
+pydantic>=2.0.0
+python-multipart>=0.0.6
+biopython>=1.81
+pandas>=2.0.0
+scipy>=1.10.0,<1.14.0
+tqdm>=4.65.0
+fair-esm>=2.0.0

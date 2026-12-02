@@ -2,7 +2,10 @@ import torch
 import torch.nn as nn
 import numpy as np
 import torch.nn.functional as F
-import esm
+try:
+    import esm
+except ImportError:
+    esm = None
 
 
 def gather_edges(edges, neighbor_idx):
@@ -349,6 +352,8 @@ class Decoder(nn.Module):
         self.L_max = args.L_max
 
         if self.esm != None:
+            if esm is None:
+                raise ImportError("fair-esm is required when config.esm is enabled. Install it via `pip install fair-esm`.")
             torch.hub.set_dir('./model/esm')    # esm
             self.model_esm, self.alphabet = esm.pretrained.esm2_t33_650M_UR50D()
             self.batch_converter = self.alphabet.get_batch_converter()

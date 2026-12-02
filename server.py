@@ -1,18 +1,179 @@
-from fastapi import FastAPI, UploadFile, File, Form
+from contextlib import asynccontextmanager
+import argparse
+import itertools
+import json
+import logging
+import os
+from pathlib import Path
+import shutil
+import threading
+from typing import List, Optional
+import uuid
+
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
-from typing import List, Optional
+from pydantic import BaseModel, Field
+import pandas as pd
 import torch
-import shutil
-import os
-import argparse
-from scripts.model import Decoder
-from scripts.process_input import Proteins
-from optimize import optimize_position, predict_mutation, identify_interface_residues
-import itertools
+from Bio.PDB import PDBParser
+from Bio.PDB.Polypeptide import is_aa
+from Bio.SeqUtils import seq1
 
-app = FastAPI()
+from optimize import (
+    identify_interface_residues,
+    optimize_position,
+    predict_mutations_batch,
+    run_alanine_scan,
+)
+from scripts.developability import assess_developability
+from scripts.model import Decoder
+from scripts.process_input import Proteins, parse_chains_info, parse_single_mutation
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("abcan.server")
+
+UPLOAD_DIR = Path("uploads").resolve()
+DATA_DIR = Path("data").resolve()
+PDB_LIBRARY_DIR = (DATA_DIR / "pdbs").resolve()
+DEFAULT_PDB_SRC = PDB_LIBRARY_DIR / "1a22.pdb"
+CKPT_PATH = Path(os.environ.get("ABCAN_CKPT", "ckpt/pre-trained_model.pt"))
+FEATURED_PDBS = {"1a22.pdb", "2b2x.pdb", "1ahw.pdb", "1bj1.pdb", "1cz8.pdb"}
+
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+MODEL = None
+MODEL_CONFIG: dict = {}
+TRAINING_METADATA: dict = {}
+MODEL_LOCK = threading.Lock()
+PDB_PRESETS: dict[str, str] = {}
+
+# Cache parsed Proteins objects keyed by (safe_filename, chains)
+PROTEINS_OBJ_CACHE: dict[tuple[str, str], Proteins] = {}
+LAST_CHAINS_BY_FILE: dict[str, str] = {}
+CACHE_LOCK = threading.Lock()
+
+# Background screening job registry
+SCREEN_JOBS: dict[str, dict] = {}
+SCREEN_JOBS_LOCK = threading.Lock()
+
+
+def sanitize_pdb_filename(filename: str) -> str:
+    """Validate and return a safe PDB basename confined to UPLOAD_DIR."""
+    if not filename or filename in {".", ".."}:
+        raise HTTPException(status_code=400, detail="Invalid filename.")
+    name = Path(filename).name
+    if name != filename or "/" in filename or "\\" in filename:
+        raise HTTPException(status_code=400, detail="Filename must not contain path separators.")
+    if not name.lower().endswith(".pdb"):
+        raise HTTPException(status_code=400, detail="Only .pdb files are supported.")
+    resolved = (UPLOAD_DIR / name).resolve()
+    if resolved.parent != UPLOAD_DIR:
+        raise HTTPException(status_code=400, detail="Invalid file path.")
+    return name
+
+
+def load_model():
+    global MODEL, MODEL_CONFIG, TRAINING_METADATA
+    if MODEL is None:
+        if not CKPT_PATH.exists():
+            raise FileNotFoundError(f"Checkpoint not found at {CKPT_PATH}")
+        ckpt = torch.load(str(CKPT_PATH), map_location=device)
+        MODEL_CONFIG = dict(ckpt["config"])
+        TRAINING_METADATA = dict(ckpt.get("training_metadata", {}))
+        config = argparse.Namespace(**MODEL_CONFIG)
+        MODEL = Decoder(config).to(device)
+        MODEL.load_state_dict(ckpt["model_state"], strict=False)
+        MODEL.eval()
+        logger.info("Loaded abCAN model from %s on %s", CKPT_PATH, device)
+
+
+def _load_pdb_presets():
+    global PDB_PRESETS
+    presets: dict[str, str] = {}
+    csv_files = [
+        DATA_DIR / "M305.csv",
+        DATA_DIR / "splits" / "train.csv",
+        DATA_DIR / "splits" / "val.csv",
+        DATA_DIR / "splits" / "test.csv",
+    ]
+    for csv_path in csv_files:
+        if not csv_path.exists():
+            continue
+        try:
+            df = pd.read_csv(csv_path, usecols=["pdb", "partners(A_B)"])
+            for _, row in df.drop_duplicates().iterrows():
+                pdb_key = str(row["pdb"]).strip().lower()
+                partners = str(row["partners(A_B)"]).strip()
+                if pdb_key and "_" in partners:
+                    presets.setdefault(pdb_key, partners)
+        except Exception as exc:
+            logger.warning("Could not load presets from %s: %s", csv_path, exc)
+    PDB_PRESETS = presets
+
+
+def _find_library_pdb(safe_name: str) -> Optional[Path]:
+    target_lower = safe_name.lower()
+    for directory in (DATA_DIR, PDB_LIBRARY_DIR):
+        if not directory.exists():
+            continue
+        direct = directory / safe_name
+        if direct.is_file():
+            return direct
+        for entry in directory.iterdir():
+            if entry.is_file() and entry.name.lower() == target_lower:
+                return entry
+    return None
+
+
+def ensure_pdb_in_uploads(filename: str) -> tuple[str, Path]:
+    """Ensure a requested PDB from uploads or the bundled PDB library is staged in UPLOAD_DIR."""
+    safe_name = sanitize_pdb_filename(filename)
+    dst = UPLOAD_DIR / safe_name
+    if dst.exists():
+        return safe_name, dst
+
+    src = _find_library_pdb(safe_name)
+    if src is not None:
+        shutil.copy(str(src), str(dst))
+        return safe_name, dst
+
+    raise HTTPException(status_code=404, detail=f"PDB file '{safe_name}' not found.")
+
+
+def get_or_parse_protein(filename: str, chains: Optional[str] = None) -> tuple[str, str, Proteins]:
+    """Return a cached Proteins object, re-parsing automatically if chains changed."""
+    safe_name, pdb_path = ensure_pdb_in_uploads(filename)
+    with CACHE_LOCK:
+        effective_chains = (chains or LAST_CHAINS_BY_FILE.get(safe_name) or "A_B").strip()
+        parse_chains_info(effective_chains)
+        cache_key = (safe_name, effective_chains)
+        if cache_key in PROTEINS_OBJ_CACHE:
+            LAST_CHAINS_BY_FILE[safe_name] = effective_chains
+            return safe_name, effective_chains, PROTEINS_OBJ_CACHE[cache_key]
+
+    protein = Proteins(str(pdb_path), effective_chains)
+    with CACHE_LOCK:
+        PROTEINS_OBJ_CACHE[cache_key] = protein
+        LAST_CHAINS_BY_FILE[safe_name] = effective_chains
+    return safe_name, effective_chains, protein
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    _load_pdb_presets()
+    load_model()
+    if DEFAULT_PDB_SRC.exists():
+        try:
+            get_or_parse_protein("1a22.pdb", "A_B")
+            logger.info("Pre-cached default structure 1a22.pdb (A_B)")
+        except Exception as exc:
+            logger.warning("Failed to pre-cache default structure 1a22.pdb: %s", exc)
+    yield
+
+
+app = FastAPI(title="abCAN-DRUGS API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -22,173 +183,468 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
-# Global model and protein cache
-MODEL = None
-PROTEIN_CACHE = {}
-PROTEINS_OBJ_CACHE = {}
+@app.get("/health")
+def health_check():
+    return {"status": "ok", "device": str(device), "model_loaded": MODEL is not None}
 
-def load_model():
-    global MODEL
-    if MODEL is None:
-        ckpt = torch.load('./ckpt/pre-trained_model.pt', map_location=device)
-        config = argparse.Namespace(**ckpt['config'])
-        MODEL = Decoder(config).to(device)
-        MODEL.load_state_dict(ckpt['model_state'], strict=False)
-        MODEL.eval()
 
-@app.on_event("startup")
-def startup_event():
-    load_model()
-    os.makedirs("uploads", exist_ok=True)
-    # Cache the default 1a22.pdb
-    if os.path.exists("data/pdbs/1a22.pdb"):
-        shutil.copy("data/pdbs/1a22.pdb", "uploads/1a22.pdb")
-        try:
-            protein = Proteins("uploads/1a22.pdb", "A_B")
-            PROTEIN_CACHE["1a22.pdb"] = protein.complex
-            PROTEINS_OBJ_CACHE["1a22.pdb"] = protein
-        except Exception as e:
-            pass
+@app.get("/model-info")
+def model_info():
+    with CACHE_LOCK:
+        cached = [{"filename": f, "chains": c} for f, c in PROTEINS_OBJ_CACHE.keys()]
+    return {
+        "device": str(device),
+        "checkpoint": str(CKPT_PATH),
+        "config": MODEL_CONFIG,
+        "training_metadata": TRAINING_METADATA or None,
+        "cached_structures": cached,
+    }
+
+
+@app.get("/benchmarks")
+def get_benchmarks():
+    """Return saved M305 benchmark metrics and prediction points if evaluated."""
+    metrics_path = Path("results/m305_predictions_metrics.json")
+    preds_path = Path("results/m305_predictions.csv")
+    if not metrics_path.exists() or not preds_path.exists():
+        return {"available": False}
+    try:
+        with open(metrics_path, "r", encoding="utf-8") as f:
+            summary = json.load(f)
+        df = pd.read_csv(preds_path)
+        points = [
+            {
+                "pdb": str(r["pdb"]),
+                "mutation": str(r["mutation"]),
+                "true": round(float(r["True_ddG"]), 3),
+                "pred": round(float(r["Pred_ddG"]), 3),
+            }
+            for _, r in df.iterrows()
+        ]
+        return {"available": True, "summary": summary, "points": points}
+    except Exception as exc:
+        return {"available": False, "error": str(exc)}
+
 
 @app.post("/upload")
-async def upload_pdb(file: UploadFile = File(...), chains: str = Form("A_B")):
-    file_path = f"uploads/{file.filename}"
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-    
-    # Pre-parse protein
+def upload_pdb(file: UploadFile = File(...), chains: str = Form("A_B")):
+    safe_name = sanitize_pdb_filename(file.filename or "")
     try:
-        protein = Proteins(file_path, chains)
-        PROTEIN_CACHE[file.filename] = protein.complex
-        PROTEINS_OBJ_CACHE[file.filename] = protein
-    except Exception as e:
-        return {"error": str(e)}
-        
-    return {"filename": file.filename, "message": "Uploaded and parsed successfully"}
+        parse_chains_info(chains.strip())
+    except ValueError as exc:
+        return {"error": str(exc)}
+
+    file_path = UPLOAD_DIR / safe_name
+    try:
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        with CACHE_LOCK:
+            stale_keys = [k for k in PROTEINS_OBJ_CACHE if k[0] == safe_name]
+            for k in stale_keys:
+                del PROTEINS_OBJ_CACHE[k]
+        _, effective_chains, _ = get_or_parse_protein(safe_name, chains.strip())
+    except Exception as exc:
+        logger.exception("Failed to upload/parse %s", safe_name)
+        return {"error": str(exc)}
+
+    return {
+        "filename": safe_name,
+        "chains": effective_chains,
+        "message": "Uploaded and parsed successfully",
+    }
+
+
+@app.get("/structures")
+def list_structures():
+    """List uploaded and bundled library PDB structures with optional chain presets."""
+    entries_by_lower: dict[str, dict] = {}
+
+    def register(path: Path, source: str):
+        key = path.name.lower()
+        stem = path.stem.lower()
+        existing = entries_by_lower.get(key)
+        if existing is not None:
+            if source == "uploaded":
+                existing["source"] = "uploaded"
+            return
+        entries_by_lower[key] = {
+            "filename": path.name,
+            "pdb_id": path.stem.upper(),
+            "source": source,
+            "featured": key in FEATURED_PDBS,
+            "preset_chains": PDB_PRESETS.get(stem),
+        }
+
+    if UPLOAD_DIR.exists():
+        for p in sorted(UPLOAD_DIR.glob("*.pdb")):
+            register(p, "uploaded")
+    if DATA_DIR.exists():
+        for p in sorted(DATA_DIR.glob("*.pdb")):
+            register(p, "sample")
+    if PDB_LIBRARY_DIR.exists():
+        for p in sorted(PDB_LIBRARY_DIR.glob("*.pdb")):
+            register(p, "library")
+
+    items = sorted(
+        entries_by_lower.values(),
+        key=lambda x: (
+            0 if x["featured"] else (1 if x["source"] == "uploaded" else 2),
+            x["filename"].lower(),
+        ),
+    )
+    return {"structures": items}
+
+
+@app.get("/structures/{filename}/inspect")
+def inspect_structure(filename: str, chains: Optional[str] = None):
+    """Inspect chains, residues, and interface positions for a PDB structure."""
+    safe_name, pdb_path = ensure_pdb_in_uploads(filename)
+    parser = PDBParser(QUIET=True)
+    try:
+        model = parser.get_structure("structure", str(pdb_path))[0]
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to parse PDB '{safe_name}': {exc}")
+
+    chain_summaries = []
+    residues_by_chain: dict[str, list[dict]] = {}
+    available_chain_ids: list[str] = []
+
+    for chain in model:
+        cid = str(chain.get_id())
+        seen_pos = set()
+        res_list = []
+        for residue in chain:
+            if is_aa(residue.get_resname(), standard=True) and residue.get_id()[2] == " ":
+                pos = int(residue.get_id()[1])
+                if pos in seen_pos:
+                    continue
+                seen_pos.add(pos)
+                res_list.append({
+                    "pos": pos,
+                    "aa": seq1(residue.get_resname(), custom_map={"UNK": "X"}),
+                    "is_interface": False,
+                })
+        if res_list:
+            available_chain_ids.append(cid)
+            residues_by_chain[cid] = res_list
+            chain_summaries.append({"id": cid, "residue_count": len(res_list)})
+
+    if len(available_chain_ids) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Structure '{safe_name}' has fewer than 2 protein chains ({available_chain_ids}).",
+        )
+
+    avail_set = set(available_chain_ids)
+
+    def is_valid_chains(c_str: Optional[str]) -> bool:
+        if not c_str or "_" not in c_str:
+            return False
+        try:
+            ab, ag = parse_chains_info(c_str)
+            return set(ab).issubset(avail_set) and set(ag).issubset(avail_set) and not (set(ab) & set(ag))
+        except ValueError:
+            return False
+
+    stem_lower = Path(safe_name).stem.lower()
+    preset = PDB_PRESETS.get(stem_lower)
+    if is_valid_chains(chains):
+        effective_chains = chains.strip()
+    elif is_valid_chains(LAST_CHAINS_BY_FILE.get(safe_name)):
+        effective_chains = LAST_CHAINS_BY_FILE[safe_name]
+    elif is_valid_chains(preset):
+        effective_chains = preset
+    elif "H" in avail_set and "L" in avail_set and len(available_chain_ids) >= 3:
+        rest = [c for c in available_chain_ids if c not in {"H", "L"}]
+        effective_chains = f"HL_{''.join(rest)}"
+    else:
+        effective_chains = f"{''.join(available_chain_ids[:-1])}_{available_chain_ids[-1]}"
+
+    interface_positions: list[str] = []
+    try:
+        _, effective_chains, protein_obj = get_or_parse_protein(safe_name, effective_chains)
+        interface_positions = identify_interface_residues(protein_obj, effective_chains, distance_threshold=5.0)
+        iface_set = set(interface_positions)
+        for cid, res_list in residues_by_chain.items():
+            for item in res_list:
+                item["is_interface"] = f"{cid}:{item['pos']}" in iface_set
+    except Exception as exc:
+        logger.warning("Could not compute interface for %s (%s): %s", safe_name, effective_chains, exc)
+
+    return {
+        "filename": safe_name,
+        "chains": chain_summaries,
+        "suggested_chains": effective_chains,
+        "residues_by_chain": residues_by_chain,
+        "interface_positions": interface_positions,
+    }
+
 
 @app.get("/pdb/{filename}")
-async def get_pdb(filename: str):
-    return FileResponse(f"uploads/{filename}")
+def get_pdb(filename: str):
+    safe_name, file_path = ensure_pdb_in_uploads(filename)
+    return FileResponse(str(file_path), media_type="chemical/x-pdb", filename=safe_name)
+
 
 class SingleOptRequest(BaseModel):
     filename: str
     position: str
+    chains: Optional[str] = None
+    mc_samples: int = Field(default=1, ge=1, le=20)
+    include_developability: bool = True
+
 
 @app.post("/optimize/single")
-async def optimize_single(req: SingleOptRequest):
-    if req.filename not in PROTEIN_CACHE:
-        return {"error": "PDB not found in cache"}
-    
+def optimize_single(req: SingleOptRequest):
     try:
-        res = optimize_position(MODEL, PROTEIN_CACHE[req.filename], None, device, req.position)
+        _, _, protein_obj = get_or_parse_protein(req.filename, req.chains)
+        with MODEL_LOCK:
+            res = optimize_position(
+                MODEL,
+                protein_obj.complex,
+                None,
+                device,
+                req.position,
+                mc_samples=req.mc_samples,
+                include_developability=req.include_developability,
+            )
         return {"results": res}
-    except Exception as e:
-        return {"error": str(e)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        return {"error": str(exc)}
+
 
 class MultiOptRequest(BaseModel):
     filename: str
     positions: List[str]
-    top_k: int = 3
+    top_k: int = Field(default=3, ge=1, le=19)
+    chains: Optional[str] = None
+    mc_samples: int = Field(default=1, ge=1, le=20)
+    include_developability: bool = True
+
 
 @app.post("/optimize/multi")
-async def optimize_multi(req: MultiOptRequest):
-    if req.filename not in PROTEIN_CACHE:
-        return {"error": "PDB not found in cache"}
-        
+def optimize_multi(req: MultiOptRequest):
+    if not req.positions:
+        return {"error": "At least one target position is required."}
     try:
-        candidate_lists = []
-        for pos_str in req.positions:
-            res = optimize_position(MODEL, PROTEIN_CACHE[req.filename], None, device, pos_str, top_k=req.top_k)
-            candidate_lists.append([r['mutation'] for r in res])
-            
-        combo_results = []
-        for combo in itertools.product(*candidate_lists):
-            multi_mut_str = ",".join(combo)
-            ddg = predict_mutation(MODEL, PROTEIN_CACHE[req.filename], None, device, multi_mut_str)
-            if ddg is not None:
-                combo_results.append({'mutation': multi_mut_str, 'ddg': ddg})
-                
-        combo_results = sorted(combo_results, key=lambda x: x['ddg'])
+        _, _, protein_obj = get_or_parse_protein(req.filename, req.chains)
+        with MODEL_LOCK:
+            candidate_lists = []
+            for pos_str in req.positions:
+                res = optimize_position(
+                    MODEL, protein_obj.complex, None, device, pos_str, top_k=req.top_k, mc_samples=1
+                )
+                candidate_lists.append([r["mutation"] for r in res])
+
+            combos = [",".join(combo) for combo in itertools.product(*candidate_lists)]
+            combo_results = predict_mutations_batch(
+                MODEL,
+                protein_obj.complex,
+                device,
+                combos,
+                batch_size=32,
+                mc_samples=req.mc_samples,
+            )
+
+        if req.include_developability:
+            for r in combo_results:
+                r["developability"] = assess_developability(protein_obj.complex, r["mutation"])
+
+        combo_results.sort(key=lambda x: x["ddg"])
         return {"results": combo_results}
-    except Exception as e:
-        return {"error": str(e)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        return {"error": str(exc)}
+
 
 class ScreenRequest(BaseModel):
     filename: str
     chains: str
+    mc_samples: int = Field(default=1, ge=1, le=10)
+    include_developability: bool = True
+
 
 @app.post("/optimize/screen")
-async def optimize_screen(req: ScreenRequest):
-    if req.filename not in PROTEINS_OBJ_CACHE:
-        return {"error": "PDB not found in cache"}
-        
+def optimize_screen(req: ScreenRequest):
     try:
-        protein_obj = PROTEINS_OBJ_CACHE[req.filename]
-        # 1. Identify interface residues
-        interface_residues = identify_interface_residues(protein_obj, req.chains, distance_threshold=5.0)
-        
+        _, effective_chains, protein_obj = get_or_parse_protein(req.filename, req.chains)
+        interface_residues = identify_interface_residues(protein_obj, effective_chains, distance_threshold=5.0)
         if not interface_residues:
-            return {"error": "No interface residues found."}
-            
-        # 2. Optimize each position
+            return {"error": "No interface residues found within 5.0 Å."}
+
         all_results = []
-        for pos_str in interface_residues:
-            res = optimize_position(MODEL, protein_obj.complex, None, device, pos_str, top_k=None)
-            for r in res:
-                r['position'] = pos_str
-                all_results.append(r)
-                
-        # 3. Sort globally
-        all_results = sorted(all_results, key=lambda x: x['ddg'])
-        
-        # Limit to top 100 to prevent huge payloads
+        with MODEL_LOCK:
+            for pos_str in interface_residues:
+                res = optimize_position(
+                    MODEL,
+                    protein_obj.complex,
+                    None,
+                    device,
+                    pos_str,
+                    top_k=None,
+                    mc_samples=req.mc_samples,
+                    include_developability=req.include_developability,
+                )
+                for r in res:
+                    r["position"] = pos_str
+                    all_results.append(r)
+
+        all_results.sort(key=lambda x: x["ddg"])
         return {"results": all_results[:100]}
-    except Exception as e:
-        return {"error": str(e)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        return {"error": str(exc)}
+
+
+@app.post("/optimize/screen/start")
+def start_optimize_screen(req: ScreenRequest):
+    """Start an interface screen in the background and return a job_id for progress polling."""
+    try:
+        _, effective_chains, protein_obj = get_or_parse_protein(req.filename, req.chains)
+        interface_residues = identify_interface_residues(protein_obj, effective_chains, distance_threshold=5.0)
+        if not interface_residues:
+            return {"error": "No interface residues found within 5.0 Å."}
+
+        job_id = uuid.uuid4().hex[:12]
+        with SCREEN_JOBS_LOCK:
+            SCREEN_JOBS[job_id] = {
+                "job_id": job_id,
+                "status": "running",
+                "done": 0,
+                "total": len(interface_residues),
+                "current_residue": interface_residues[0],
+                "results": None,
+                "error": None,
+            }
+
+        def _worker():
+            try:
+                all_results = []
+                for idx, pos_str in enumerate(interface_residues):
+                    with SCREEN_JOBS_LOCK:
+                        SCREEN_JOBS[job_id]["current_residue"] = pos_str
+                    with MODEL_LOCK:
+                        res = optimize_position(
+                            MODEL,
+                            protein_obj.complex,
+                            None,
+                            device,
+                            pos_str,
+                            top_k=None,
+                            mc_samples=req.mc_samples,
+                            include_developability=req.include_developability,
+                        )
+                    for r in res:
+                        r["position"] = pos_str
+                        all_results.append(r)
+                    with SCREEN_JOBS_LOCK:
+                        SCREEN_JOBS[job_id]["done"] = idx + 1
+
+                all_results.sort(key=lambda x: x["ddg"])
+                with SCREEN_JOBS_LOCK:
+                    SCREEN_JOBS[job_id]["status"] = "completed"
+                    SCREEN_JOBS[job_id]["current_residue"] = None
+                    SCREEN_JOBS[job_id]["results"] = all_results[:100]
+            except Exception as exc:
+                logger.exception("Background interface screen job %s failed", job_id)
+                with SCREEN_JOBS_LOCK:
+                    SCREEN_JOBS[job_id]["status"] = "error"
+                    SCREEN_JOBS[job_id]["error"] = str(exc)
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {"job_id": job_id, "total": len(interface_residues)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        return {"error": str(exc)}
+
+
+@app.get("/optimize/screen/status/{job_id}")
+def get_screen_status(job_id: str):
+    """Return progress and results for a background interface screening job."""
+    with SCREEN_JOBS_LOCK:
+        job = SCREEN_JOBS.get(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail=f"Screening job '{job_id}' not found.")
+        return dict(job)
+
+
+class AlanineScanRequest(BaseModel):
+    filename: str
+    chains: str
+    mc_samples: int = Field(default=1, ge=1, le=20)
+    include_developability: bool = True
+
+
+@app.post("/optimize/alanine-scan")
+def optimize_alanine_scan(req: AlanineScanRequest):
+    try:
+        _, effective_chains, protein_obj = get_or_parse_protein(req.filename, req.chains)
+        with MODEL_LOCK:
+            hotspots = run_alanine_scan(
+                MODEL,
+                protein_obj,
+                effective_chains,
+                device,
+                distance_threshold=5.0,
+                mc_samples=req.mc_samples,
+                include_developability=req.include_developability,
+            )
+        if not hotspots:
+            return {"error": "No interface residues found within 5.0 Å."}
+        return {"results": hotspots}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        return {"error": str(exc)}
+
 
 class ExplainRequest(BaseModel):
     filename: str
-    mutation: str # e.g. FA25L
+    mutation: str  # e.g. FA25L or FA25L,DA26C
     chains: str
 
+
 @app.post("/explain")
-async def explain_prediction(req: ExplainRequest):
-    if req.filename not in PROTEINS_OBJ_CACHE:
-        return {"error": "PDB not found in cache"}
-        
-    protein_obj = PROTEINS_OBJ_CACHE[req.filename]
-    
-    # We might have combinatorial mutations e.g. FA25L,DA26C
-    # Let's explain just the first one, or return a list
-    muts = req.mutation.split(',')
-    contexts = []
-    
-    for mut in muts:
-        mut = mut.strip()
-        ori_aa = mut[0]
-        chain_id = mut[1]
-        new_aa = mut[-1]
-        try:
-            pos = int(mut[2:-1])
-        except:
-            pos = int(mut[2:-2])
-            
-        ctx = protein_obj.get_structural_context(chain_id, pos, req.chains)
-        if ctx:
-            contexts.append({
-                'mutation': mut,
-                'position': pos,
-                'original_residue': ori_aa,
-                'new_residue': new_aa,
-                'distance_to_antigen': ctx['distance_to_antigen'],
-                'is_interface': ctx['is_interface'],
-                'neighborhood': ctx['neighborhood']
-            })
-            
-    return {"contexts": contexts}
+def explain_prediction(req: ExplainRequest):
+    try:
+        _, effective_chains, protein_obj = get_or_parse_protein(req.filename, req.chains)
+        muts = [m.strip() for m in req.mutation.split(",") if m.strip()]
+        contexts = []
+
+        for mut in muts:
+            ori_aa, chain_id, pos, icode, new_aa = parse_single_mutation(mut)
+            ctx = protein_obj.get_structural_context(chain_id, pos, effective_chains)
+            if ctx:
+                contexts.append({
+                    "mutation": mut,
+                    "chain": chain_id,
+                    "position": pos,
+                    "icode": icode,
+                    "original_residue": ori_aa,
+                    "new_residue": new_aa,
+                    "distance_to_antigen": ctx["distance_to_antigen"],
+                    "is_interface": ctx["is_interface"],
+                    "neighborhood": ctx["neighborhood"],
+                    "partner_contacts": protein_obj.get_partner_contacts(
+                        chain_id, pos, effective_chains, radius=5.0
+                    ),
+                    "developability": assess_developability(protein_obj.complex, mut),
+                })
+
+        return {"contexts": contexts}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        return {"error": str(exc)}
+
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="0.0.0.0", port=8000)

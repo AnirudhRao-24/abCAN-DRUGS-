@@ -1,114 +1,101 @@
 # abCAN-DRUGS: Antibody Mutation Affinity Analysis
 
-![abCAN Architecture](https://github.com/ChenGong57/abCAN/blob/main/data/architecture.png)
+![abCAN Architecture](data/architecture.png)
 
-**abCAN-DRUGS** is a modernized computational biology platform built on the original **abCAN** (Attention Network for Predicting Mutant Antibody Affinity) architecture. 
+**abCAN-DRUGS** is a computational biology platform built on the **abCAN** (*Attention Network for Predicting Mutant Antibody Affinity*) geometric deep learning architecture.
 
-It provides an end-to-end pipeline for predicting mutation-induced binding affinity changes ($\Delta\Delta G$) in antibody-antigen complexes using Geometric Deep Learning. The platform features an automated optimization API and a stunning, interactive 3D web dashboard designed for structural biologists and protein engineers.
-
----
-
-## 🔬 How It Works (Demo Workflow)
-
-The abCAN-DRUGS platform streamlines the process of discovering affinity-enhancing mutations:
-
-1. **Load Structure**: Upload an `antibody-antigen.pdb` file directly into the dashboard.
-2. **Detect Interface**: The system automatically calculates atomic distances and identifies antibody residues within 5.0 Å of the antigen.
-3. **Select / Screen Mutations**: Choose a specific targeted mutation, or run a **Global Interface Screen** to exhaustively evaluate substitutions across the entire binding footprint.
-4. **Pretrained abCAN**: The core Geometric Deep Learning model processes the structural context (spatial graphs, node features) and predicts the $\Delta\Delta G$.
-5. **Results**: Review the sorted list of potential mutation candidates (ranked from most to least stabilizing).
-6. **3D Visualization**: Click any candidate to instantly jump to that position in the interactive 3D viewer and read the scientific prediction explanation.
+It provides an end-to-end pipeline for predicting mutation-induced binding affinity changes ($\Delta\Delta G$, in kcal/mol) in antibody–antigen complexes using wild-type 3D backbone coordinates, featuring batched inference, MC-Dropout uncertainty estimation, interface Alanine scanning, sequence developability liability screening, and an interactive 3D molecular workbench.
 
 ---
 
-## 🛠 Architecture Overview
+## Key Capabilities
 
-The project is divided into two primary components:
-
-### 1. Geometric Deep Learning Model
-- Takes a pre-mutant (wild-type) PDB structure and a target mutation as input.
-- Constructs spatial graphs representing the atomic neighborhoods.
-- Utilizes attention-based graph neural networks to predict the change in affinity ($\Delta\Delta G$) upon mutation.
-
-### 2. Full-Stack Platform
-- **Backend (FastAPI)**: Exposes RESTful endpoints for targeted optimization, combinatorial mutation evaluation, and global interface screening. Manages a robust caching layer for PDB parsing to ensure rapid inference.
-- **Frontend (React + Vite + 3Dmol.js)**: A sleek, dark-mode, glassmorphism UI tailored for computational biology. Provides interactive data tables tightly coupled with a hardware-accelerated 3D molecular viewer.
+1. **Guided Structure & Chain Selection**: Pick from 340+ bundled antibody–antigen complexes (`data/pdbs/`) or upload/drop custom `.pdb` files, then assign chains visually (`Ab` | `Ag` | `Off`) without typing chain codes.
+2. **Four Assay Workflows**:
+   - **Single Site**: Saturation scan of all 19 standard amino acid substitutions at a selected antibody residue.
+   - **Combinatorial**: Multi-site Cartesian evaluation of top-$k$ substitutions per hotspot.
+   - **Global Interface Screen**: Automated 5.0 Å interface detection and batched scanning across the entire paratope with live progress tracking.
+   - **Interface Alanine Scan**: Mutates every interface antibody residue to Alanine to rank energetic binding hotspots.
+3. **MC-Dropout Uncertainty & Developability Checks**: Optional 5× stochastic dropout passes ($\Delta\Delta G \pm \sigma$) paired with sequence liability checks (unpaired Cys, `N-X-S/T` glycosylation, `NG/NS/NT` deamidation, `DG/DS` isomerization, and $\Delta q$ charge shift).
+4. **Interactive 3D Workbench**: Hardware-accelerated 3Dmol.js viewport with Cartoon / Sticks / Surface modes, Antibody vs. Antigen chain coloring, 5.0 Å interface footprint overlay, clickable partner contact chips, session run history, and CSV export.
 
 ---
 
-## 💻 Installation
+## Architecture Overview
+
+- **Model (`scripts/model.py`)**: Three-stage progressive encoder (`coord_mpn` PSE, `seq_mpn` RPSE, `rnn` + dual global/interface attention CRPSE) with interface-preserving coarse-graining and an antisymmetric $\Delta\Delta G$ readout (`mlp([h_wt, h_mut]) - mlp([h_mut, h_wt])`).
+- **Pretrained Checkpoint (`ckpt/pre-trained_model.pt`)**: 2,588,641 parameters (`esm=None`, `W_s` 21-AA embedding, `hidden_size=128`, `depth=4`, `k_neighbors=9`, `L_max=450`).
+- **Backend (`server.py`)**: FastAPI REST service with structure/chain inspection, threadpool-offloaded batched inference, background screening job tracking, and benchmark reporting.
+- **Frontend (`frontend/`)**: React 19 + Vite 8 + 3Dmol.js workbench styled after Apple Human Interface Guidelines.
+
+---
+
+## Installation & Running
 
 ### Prerequisites
-- Python 3.8+
-- Node.js (for the frontend dashboard)
-- CUDA >= 11.8 (if running with GPU acceleration)
+- Python 3.10+
+- Node.js 18+
 
-### Backend Setup (Python)
-1. Clone the repository and navigate to the project directory:
-   ```bash
-   git clone https://github.com/ChenGong57/abCAN.git
-   cd abCAN
-   ```
-2. Install the required Python packages:
-   ```bash
-   pip install torch==2.0.0 numpy==1.24.3 fastapi uvicorn pydantic biopython
-   ```
-3. Start the FastAPI server:
-   ```bash
-   python server.py
-   ```
-   *The backend will run on `http://localhost:8000`.*
+### 1. Backend Setup
+```bash
+pip install -r requirements.txt
+python server.py
+```
+*Backend runs on `http://localhost:8000` (set `ABCAN_CKPT=ckpt/custom_model.pt` to load custom-trained weights).*
 
-### Frontend Setup (Node.js)
-1. Navigate to the frontend directory:
-   ```bash
-   cd frontend
-   ```
-2. Install the required NPM packages:
-   ```bash
-   npm install
-   ```
-3. Start the Vite development server:
-   ```bash
-   npm run dev
-   ```
-   *The frontend will run on `http://localhost:5173`.*
+### 2. Frontend Setup
+```bash
+cd frontend
+npm install
+npm run dev
+```
+*Dashboard runs on `http://localhost:5173`.*
+
+On Windows, you can also launch both with `start_abCAN.bat`.
 
 ---
 
-## 🌐 API Reference
+## API Reference
 
-The FastAPI backend exposes the following endpoints:
-
-- `POST /optimize/single`: Evaluates all 19 standard amino acid substitutions for a single target position.
-- `POST /optimize/multi`: Evaluates combinatorial mutations across multiple specified positions.
-- `POST /optimize/screen`: Automatically identifies the antibody-antigen interface and exhaustively screens all possible substitutions across the entire interface.
-
-All endpoints accept JSON payloads specifying the `filename` (PDB file located in `data/pdbs/`) and the `chains` string (e.g., `"A_B"` or `"HL_A"`).
+- `GET /health` — Service health, compute device, and model load status.
+- `GET /model-info` — Active checkpoint configuration and training provenance.
+- `GET /benchmarks` — Saved M305 evaluation metrics and parity plot points.
+- `GET /structures` — Lists uploaded and bundled `.pdb` complexes with dataset chain presets.
+- `GET /structures/{filename}/inspect` — Extracts chains, residue counts, interface sites, and antibody residue lists.
+- `POST /upload` & `GET /pdb/{filename}` — Uploads/serves sanitized `.pdb` files in `uploads/`.
+- `POST /optimize/single` — Evaluates all 19 substitutions at a target position (`mc_samples`, `include_developability`).
+- `POST /optimize/multi` — Evaluates combinatorial mutations across multiple sites.
+- `POST /optimize/screen` — Synchronous global 5.0 Å interface screen (top 100 candidates).
+- `POST /optimize/screen/start` & `GET /optimize/screen/status/{job_id}` — Asynchronous interface screen with per-residue progress polling.
+- `POST /optimize/alanine-scan` — Ranks binding hotspots across the 5.0 Å interface.
+- `POST /explain` — Returns antigen distance, interface status, sequence neighborhood, partner contacts ($\le 5.0$ Å), and developability liabilities.
 
 ---
 
-## ⚡ Inference (CLI Usage)
+## CLI Usage, Training & Testing
 
-If you prefer to run predictions via the command line without the UI, you can use the original `predict.py` script.
-
-### Input Format
-The model requires a wild-type complex PDB and a specific chain format string: `[Antibody Chains]_[Antigen Chains]`. 
-For example, if chains H and L are the antibody and chain A is the antigen, use `HL_A`.
-
-### Mutation Format
-Specify mutations using the format `[Original Residue][Chain][Position][New Residue]`. Multiple mutations should be comma-separated.
-
-### Example
-To predict the $\Delta\Delta G$ for five simultaneous mutations on the `2B2X.pdb` complex:
+### Single Prediction
 ```bash
 python predict.py ./data/2B2X.pdb HL_A VH50T,EH64K,FH99W,QL28S,YL52N
 ```
 
----
+### Optimization & Alanine Scan
+```bash
+python optimize.py ./data/pdbs/1a22.pdb A_B --single A:25 --mc_samples 5
+python optimize.py ./data/pdbs/1a22.pdb A_B --alanine
+```
 
-## ⚠️ Limitations & Future Work
+### Benchmark Evaluation
+```bash
+python scripts/evaluate_pretrained.py --csv data/M305.csv --output results/m305_predictions.csv
+```
 
-- **Multi-Mutation Dependencies**: The current architecture evaluates mutations somewhat independently. Complex combinatorial effects (epistasis) may require advanced joint-distribution modeling in future iterations.
-- **Uncertainty Estimation**: $\Delta\Delta G$ predictions currently lack calibrated confidence metrics. Future implementations will explore MC dropout and ensemble inference to provide robust uncertainty bounds.
-- **Computational Overhead**: Global interface screening performs hundreds of sequential forward passes. While optimized via caching, screening very large interfaces on CPU may take 1-2 minutes. GPU execution is highly recommended for bulk evaluations.
+### Training / Fine-Tuning Custom Weights
+```bash
+python scripts/train.py --train_csv data/splits/train.csv --val_csv data/splits/val.csv --save_path ckpt/custom_model.pt
+```
+
+### Automated Test Suite
+```bash
+python -m unittest discover -s tests -v
+```

@@ -1,4 +1,5 @@
 import copy
+import re
 import torch
 import numpy as np
 from Bio.PDB import NeighborSearch, PDBParser
@@ -6,6 +7,45 @@ from Bio.PDB.Polypeptide import is_aa
 from Bio.SeqUtils import seq1
 
 alphabet = '-ACDEFGHIKLMNPQRSTVWY'
+
+_COLON_MUT_RE = re.compile(r'^([A-Za-z0-9]+):([A-Za-z\-])(-?\d+)([A-Za-z]?)([A-Za-z\-])$')
+_STD_MUT_RE = re.compile(r'^([A-Za-z\-])([A-Za-z0-9])(-?\d+)([A-Za-z]?)([A-Za-z\-])$')
+
+
+def parse_single_mutation(snp: str):
+    """Parse a single mutation token into (ori_aa, chain, pos, icode, mut_aa).
+
+    Supports both standard format (e.g. 'FA25L', 'FA25AL') and colon format
+    used in benchmark CSVs (e.g. 'C:D101A', 'C:D101AA').
+    """
+    token = snp.strip()
+    m = _COLON_MUT_RE.match(token)
+    if m:
+        chain, ori_aa, pos_str, icode, mut_aa = m.groups()
+        return ori_aa.upper(), chain, int(pos_str), icode.upper(), mut_aa.upper()
+
+    m = _STD_MUT_RE.match(token)
+    if m:
+        ori_aa, chain, pos_str, icode, mut_aa = m.groups()
+        return ori_aa.upper(), chain, int(pos_str), icode.upper(), mut_aa.upper()
+
+    raise ValueError(
+        f"Invalid mutation format '{token}'. Expected e.g. 'FA25L' or 'A:F25L'."
+    )
+
+
+def parse_chains_info(chains_info: str):
+    """Validate and split 'AB_AG' chains string into (ab_chains, ag_chains)."""
+    if not chains_info or '_' not in chains_info:
+        raise ValueError(
+            f"Invalid chains specification '{chains_info}'. Expected format '<AntibodyChains>_<AntigenChains>', e.g. 'A_B' or 'HL_A'."
+        )
+    parts = chains_info.split('_')
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        raise ValueError(
+            f"Invalid chains specification '{chains_info}'. Expected format '<AntibodyChains>_<AntigenChains>', e.g. 'A_B' or 'HL_A'."
+        )
+    return parts[0], parts[1]
 
 class MutationMismatchError(Exception):
     pass
@@ -78,8 +118,11 @@ class Proteins():
             res_dict[index]['b_factor'] = round(b_factor, 3)
 
             for atom in backbone_atom:
-                coord = residue[atom].get_coord().tolist()
-                res_dict[index][atom] = [round(num,3) for num in coord]
+                if atom in residue:
+                    coord = residue[atom].get_coord().tolist()
+                    res_dict[index][atom] = [round(num,3) for num in coord]
+                else:
+                    res_dict[index][atom] = [0.0, 0.0, 0.0]
         
         
         seq_index = chain_dict['seq_index']
@@ -128,10 +171,13 @@ class Proteins():
             if index not in icode_dict: icode_dict[index] = {}
             icode = residue.get_id()[2]
             if icode not in icode_dict[index]: icode_dict[index][icode] = {}
-            aa_name = three_to_one(residue.get_resname())
+            aa_name = seq1(residue.get_resname(), custom_map={"UNK": "X"})
             for atom in backbone_atom:
-                coord = residue[atom].get_coord().tolist()
-                coords[atom] = [round(num,3) for num in coord]
+                if atom in residue:
+                    coord = residue[atom].get_coord().tolist()
+                    coords[atom] = [round(num,3) for num in coord]
+                else:
+                    coords[atom] = [0.0, 0.0, 0.0]
 
             icode_dict[index][icode]['aa_name'] = aa_name
             icode_dict[index][icode]['coords'] = coords
@@ -140,14 +186,20 @@ class Proteins():
         return icode_dict
     
     def make_protein(self, model, chains_info):
+        ab_chains, ag_chains = parse_chains_info(chains_info)
+        requested_chains = set(ab_chains) | set(ag_chains)
+
         # Filter the standard residues and generate mask
         protein = {}
+        available_chains = [str(c.get_id()) for c in model]
         for chain in model:
             chain_name, seq_index, residues = self.get_valided_res(chain)
-            if chain_name not in chains_info: continue    # excluding chains of non-antibody or non-antigen
+            if chain_name not in requested_chains: continue    # excluding chains of non-antibody or non-antigen
             mask = torch.zeros(len(seq_index))
             # print('length:', len(seq_index))
             standard_aa_indices = torch.tensor(seq_index).nonzero().squeeze()
+            if standard_aa_indices.numel() == 0:
+                continue
             mask[standard_aa_indices] = 1
             # print("mask:", mask)
             protein[chain_name] = {}
@@ -155,9 +207,14 @@ class Proteins():
             protein[chain_name]['residues'] = residues
             protein[chain_name]['mask'] = mask
 
+        missing_chains = sorted(requested_chains - set(protein.keys()))
+        if missing_chains:
+            raise ValueError(
+                f"Requested chain(s) {', '.join(missing_chains)} not found (or have no standard residues) in PDB. "
+                f"Available chains: {', '.join(available_chains)}"
+            )
+
         # Identify interaction regions
-        ab_chains = str(chains_info.split('_')[0])    # 'HL'
-        ag_chains = str(chains_info.split('_')[1])    # 'AB'
         for chain in protein:
             ns = NeighborSearch([atom for residue in protein[chain]['residues'] for atom in residue.get_atoms()])
             if chain in ab_chains:
@@ -188,8 +245,7 @@ class Proteins():
         if chain_id not in self.complex:
             return None
             
-        ab_chains = str(chains_info.split('_')[0])
-        ag_chains = str(chains_info.split('_')[1])
+        ab_chains, ag_chains = parse_chains_info(chains_info)
         
         is_ab = chain_id in ab_chains
         target_chains = ag_chains if is_ab else ab_chains
@@ -253,22 +309,55 @@ class Proteins():
             'neighborhood': neighborhood
         }
 
+    def get_partner_contacts(self, chain_id, pos, chains_info, radius=5.0, max_contacts=12):
+        """Return partner-chain residues with any atom within `radius` Angstroms of (chain_id, pos)."""
+        if chain_id not in self.complex:
+            return []
+
+        ab_chains, ag_chains = parse_chains_info(chains_info)
+        target_chains = ag_chains if chain_id in ab_chains else ab_chains
+
+        mut_coords = []
+        for res in self.complex[chain_id].get('residues', []):
+            if res.get_id()[1] == pos:
+                mut_coords = [atom.coord for atom in res]
+                break
+        if not mut_coords:
+            return []
+
+        mut_arr = np.array(mut_coords)
+        contacts = []
+        for tc in target_chains:
+            if tc not in self.complex:
+                continue
+            for res in self.complex[tc].get('residues', []):
+                res_coords = [atom.coord for atom in res]
+                if not res_coords:
+                    continue
+                res_arr = np.array(res_coords)
+                dists = np.linalg.norm(mut_arr[:, None, :] - res_arr[None, :, :], axis=-1)
+                min_d = float(np.min(dists))
+                if min_d <= radius:
+                    contacts.append({
+                        'chain': tc,
+                        'position': int(res.get_id()[1]),
+                        'residue': seq1(res.get_resname(), custom_map={"UNK": "X"}),
+                        'distance': round(min_d, 2),
+                    })
+
+        contacts.sort(key=lambda c: c['distance'])
+        return contacts[:max_contacts]
+
 
 def get_mut_pos(mut_pos):
 
     mutation = {}
 
     for snp in mut_pos.split(','):
-
-        ori_aa = snp[0]
-        mut_chain = snp[1]
-        mut_aa = snp[-1]
-        try:
-            mut_index = int(snp[2:-1])
-            icode = ''
-        except:
-            mut_index = int(snp[2:-2])
-            icode = snp[-2].upper()
+        snp = snp.strip()
+        if not snp:
+            continue
+        ori_aa, mut_chain, mut_index, icode, mut_aa = parse_single_mutation(snp)
 
         if mut_chain not in mutation: mutation[mut_chain] = [[], [], [], []]
         if mut_index in mutation[mut_chain][0]: continue
@@ -293,8 +382,8 @@ def form_mut_chain(chain,  mutation_chain):
     sequence = chain['sequence']
     seq_index = chain['seq_index']
     mask = copy.deepcopy(chain['mask'])
-    coords = chain['coords']
-    b_factors = chain['b_factors']
+    coords = copy.deepcopy(chain['coords'])
+    b_factors = copy.deepcopy(chain['b_factors'])
 
     if 'residues_icode' in chain:
         residues_icode = {}

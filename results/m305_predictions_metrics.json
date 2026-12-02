@@ -1,0 +1,14 @@
+{
+  "csv": "data/M305.csv",
+  "ckpt": "ckpt/pre-trained_model.pt",
+  "total_rows": 308,
+  "evaluated": 227,
+  "skipped": 81,
+  "metrics": {
+    "pcc": 0.7726846574465425,
+    "spearman": 0.8609139953730773,
+    "rmse": 2.0821894370392893,
+    "mae": 1.202942677592371,
+    "r2": 0.05547749407439717
+  }
+}

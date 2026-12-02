@@ -1,0 +1,16 @@
+# Dependencies & build artifacts
+frontend/node_modules/
+frontend/dist/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Runtime uploads
+uploads/
+
+# OS / editor files
+.DS_Store
+Thumbs.db

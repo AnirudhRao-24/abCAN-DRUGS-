@@ -6,10 +6,10 @@ from scripts.model import Decoder
 from scripts.process_input import *
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser()
-    parser.add_argument('complex_pdb', type=str)
-    parser.add_argument('chains_info', type=str, help="e.g. HL:B")
-    parser.add_argument('mutation_info', type=str, help="e.g. B:S40T")
+    parser = argparse.ArgumentParser(description="Predict binding affinity change (ddG) for antibody-antigen mutations.")
+    parser.add_argument('complex_pdb', type=str, help="Path to complex PDB file")
+    parser.add_argument('chains_info', type=str, help="Antibody_Antigen chains, e.g. HL_A or A_B")
+    parser.add_argument('mutation_info', type=str, help="Mutation(s), e.g. FA25L, A:F25L, or VH50T,EH64K")
     parser.add_argument('--load_model', default='./ckpt/pre-trained_model.pt')
 
     args = parser.parse_args()
@@ -46,8 +46,8 @@ if __name__ == '__main__':
         print(f"Applying mutation {args.mutation_info}...")
         try:
             mut_proteins = get_chains_dict(args.mutation_info, protein.complex)
-        except MutationMismatchError as e:
-            print(f"Mutation Mismatch Error: {e}")
+        except (MutationMismatchError, ValueError) as e:
+            print(f"Mutation Error: {e}")
             sys.exit(1)
             
         # Generate feature tensors (no ESM used for the pretrained model)
