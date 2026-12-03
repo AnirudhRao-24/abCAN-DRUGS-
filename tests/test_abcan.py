@@ -392,21 +392,42 @@ class TestServerAPIAndProtections(unittest.TestCase):
                 )
                 self.assertGreater(len(ala["results"]), 0)
 
-                # Async screen job start + polling with full matrix_results
-                started = server.start_optimize_screen(
-                    server.ScreenRequest(filename="1a22.pdb", chains="A_B")
-                )
-                self.assertIn("job_id", started)
-                job_id = started["job_id"]
-                job_status = None
-                for _ in range(120):
-                    job_status = server.get_screen_status(job_id)
-                    if job_status["status"] in {"completed", "error"}:
-                        break
-                    await asyncio.sleep(0.1)
-                self.assertIsNotNone(job_status)
-                self.assertEqual(job_status["status"], "completed")
-                self.assertGreater(len(job_status["matrix_results"]), len(job_status["results"]))
+                # Async screen job start + polling with full matrix_results (use compact 12-residue PDB so CPU CI runs <2s)
+                tiny_lines = []
+                serial = 1
+                for res_seq in range(1, 7):
+                    for aname, dx, dy in [("N", 0.0, 0.0), ("CA", 1.4, 0.0), ("C", 2.0, 1.2), ("O", 1.5, 2.3)]:
+                        tiny_lines.append(_pdb_atom_line(serial, aname, "PHE", "A", res_seq, " ", res_seq * 3.8 + dx, dy, 0.0))
+                        serial += 1
+                for res_seq in range(1, 7):
+                    for aname, dx, dy in [("N", 0.0, 3.2), ("CA", 1.4, 3.2), ("C", 2.0, 4.4), ("O", 1.5, 5.5)]:
+                        tiny_lines.append(_pdb_atom_line(serial, aname, "ALA", "B", res_seq, " ", res_seq * 3.8 + dx, dy, 0.0))
+                        serial += 1
+                tiny_name = "ci_tiny_screen.pdb"
+                tiny_upload = UploadFile(filename=tiny_name, file=io.BytesIO("".join(tiny_lines).encode("utf-8")))
+                up_res = server.upload_pdb(file=tiny_upload, chains="A_B")
+                self.assertEqual(up_res["filename"], tiny_name)
+                try:
+                    started = server.start_optimize_screen(
+                        server.ScreenRequest(filename=tiny_name, chains="A_B")
+                    )
+                    self.assertIn("job_id", started)
+                    job_id = started["job_id"]
+                    job_status = None
+                    for _ in range(300):
+                        job_status = server.get_screen_status(job_id)
+                        if job_status["status"] in {"completed", "error"}:
+                            break
+                        await asyncio.sleep(0.1)
+                    self.assertIsNotNone(job_status)
+                    self.assertEqual(job_status["status"], "completed")
+                    self.assertEqual(len(job_status["results"]), 100)
+                    self.assertEqual(len(job_status["matrix_results"]), 114)
+                finally:
+                    (server.UPLOAD_DIR / tiny_name).unlink(missing_ok=True)
+                    with server.CACHE_LOCK:
+                        for k in [k for k in server.PROTEINS_OBJ_CACHE if k[0] == tiny_name]:
+                            del server.PROTEINS_OBJ_CACHE[k]
 
         asyncio.run(_run())
 
