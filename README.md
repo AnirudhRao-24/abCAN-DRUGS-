@@ -1,110 +1,249 @@
-# abCAN-DRUGS: Antibody Mutation Affinity Analysis
+# abCAN-DRUGS: Structure-Based Antibody Affinity & Mutation Engineering Workbench
 
 ![abCAN Architecture](data/architecture.png)
 
-**abCAN-DRUGS** is a computational biology platform built on the **abCAN** (*Attention Network for Predicting Mutant Antibody Affinity*) geometric deep learning architecture.
+**abCAN-DRUGS** is an end-to-end geometric deep learning platform and interactive 3D molecular workbench for predicting how amino-acid mutations change antibody–antigen binding affinity ($\Delta\Delta G$, in kcal/mol) — **requiring only the wild-type complex structure (`.pdb`) and target mutations**, without needing mutant crystal structures.
 
-It provides an end-to-end pipeline for predicting mutation-induced binding affinity changes ($\Delta\Delta G$, in kcal/mol) in antibody–antigen complexes using wild-type 3D backbone coordinates, featuring batched inference, MC-Dropout uncertainty estimation, interface Alanine scanning, sequence developability liability screening, and an interactive 3D molecular workbench.
-
----
-
-## Key Capabilities
-
-1. **Guided Structure & Chain Selection**: Pick from 340+ bundled antibody–antigen complexes (`data/pdbs/`) or upload/drop custom `.pdb` files, then assign chains visually (`Ab` | `Ag` | `Off`) without typing chain codes.
-2. **Four Assay Workflows**:
-   - **Single Site**: Saturation scan of all 19 standard amino acid substitutions at a selected antibody residue.
-   - **Combinatorial**: Multi-site Cartesian evaluation of top-$k$ substitutions per hotspot.
-   - **Global Interface Screen**: Automated 5.0 Å interface detection and batched scanning across the entire paratope with live progress tracking.
-   - **Interface Alanine Scan**: Mutates every interface antibody residue to Alanine to rank energetic binding hotspots.
-3. **MC-Dropout Uncertainty & Developability Checks**: Optional 5× stochastic dropout passes ($\Delta\Delta G \pm \sigma$) paired with sequence liability checks (unpaired Cys, `N-X-S/T` glycosylation, `NG/NS/NT` deamidation, `DG/DS` isomerization, and $\Delta q$ charge shift).
-4. **Interactive 3D Workbench**: Hardware-accelerated 3Dmol.js viewport with Cartoon / Sticks / Surface modes, Antibody vs. Antigen chain coloring, 5.0 Å interface footprint overlay, clickable partner contact chips, session run history, and CSV export.
+Built on the **abCAN** (*Attention Network for Predicting Mutant Antibody Affinity*, Gong et al., *Briefings in Bioinformatics* 2025) architecture and upgraded with mathematically exact antisymmetry, strict mutation validation, VRAM-efficient GPU training, calibrated uncertainty estimation, developability screening, and a modern React + 3Dmol.js interface.
 
 ---
 
-## Architecture Overview
+## Why Use abCAN-DRUGS?
 
-- **Model (`scripts/model.py`)**: Three-stage progressive encoder (`coord_mpn` PSE, `seq_mpn` RPSE, `rnn` + dual global/interface attention CRPSE) with interface-preserving coarse-graining and an antisymmetric $\Delta\Delta G$ readout (`mlp([h_wt, h_mut]) - mlp([h_mut, h_wt])`).
-- **Pretrained Checkpoint (`ckpt/pre-trained_model.pt`)**: 2,588,641 parameters (`esm=None`, `W_s` 21-AA embedding, `hidden_size=128`, `depth=4`, `k_neighbors=9`, `L_max=450`).
-- **Backend (`server.py`)**: FastAPI REST service with structure/chain inspection, threadpool-offloaded batched inference, background screening job tracking, and benchmark reporting.
-- **Frontend (`frontend/`)**: React 19 + Vite 8 + 3Dmol.js workbench styled after Apple Human Interface Guidelines.
+- **No mutant structures needed:** Predicts $\Delta\Delta G$ directly from wild-type backbone geometry (`N`, `CA`, `C`, `O`) and sequence substitutions.
+- **Mathematically antisymmetric readout:** Enforces $\Delta\Delta G(\text{WT} \to \text{Mut}) = -\Delta\Delta G(\text{Mut} \to \text{WT})$ and $\Delta\Delta G(\text{WT} \to \text{WT}) = 0.0$ strictly by construction in [scripts/model.py](scripts/model.py).
+- **Four interactive optimization workflows:**
+  1. **Single-Site Saturation:** Screen all 19 standard amino-acid substitutions at any residue.
+  2. **Combinatorial Multi-Site Search:** Evaluate Cartesian combinations of top-$k$ substitutions across multiple sites.
+  3. **Global Interface Screen:** Automatically detects 5.0 Å paratope–epitope interface residues and scans the full binding interface with live progress polling.
+  4. **Interface Alanine Scan:** Ranks energetic binding hotspots across the antibody interface.
+- **Reliable confidence & safety checks:** 5-pass MC-Dropout uncertainty ($\Delta\Delta G \pm \sigma$) paired with developability liability detection (unpaired `Cys`, `N-X-S/T` glycosylation, `NG`/`NS`/`NT` deamidation, `DG`/`DS` isomerization, and $\Delta q$ net charge shifts) in [scripts/developability.py](scripts/developability.py).
+- **Strict PDB-to-mutation verification:** Explicitly catches missing chains or residue mismatches (`MutationMismatchError` in [scripts/process_input.py](scripts/process_input.py)) rather than silently skipping or corrupting predictions, and supports long chains up to `L_max = 800`.
 
 ---
 
-## Installation & Running
+## Understanding Predictions ($\Delta\Delta G$)
+
+In binding thermodynamics ($\Delta\Delta G = \Delta G_{\text{mutant}} - \Delta G_{\text{wild-type}}$):
+- **$\Delta\Delta G < 0$ kcal/mol:** Stronger binding (affinity-enhancing mutation).
+- **$\Delta\Delta G > 0$ kcal/mol:** Weaker binding (destabilizing / hotspot loss).
+- **$\Delta\Delta G = 0$ kcal/mol:** Neutral / wild-type.
+
+---
+
+## Model Performance & Benchmarks
+
+The repository ships a **single** consolidated checkpoint ([ckpt/pre-trained_model.pt](ckpt/pre-trained_model.pt), `17.2 MB`, `2.59M` parameters, `L_max = 800`), fine-tuned on an **RTX 3050 Laptop GPU (4 GB VRAM)** across `4,872` cleaned complexes curated from **SKEMPI 2.0** and **AB-Bind** (`scripts/prepare_datasets.py`) with zero PDB-level overlap across splits.
+
+| Evaluation Set | Coverage | Correlation (`PCC`) | Rank (`Spearman`) | `RMSE` (kcal/mol) | `MAE` (kcal/mol) | Metrics File |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **M305 Antibody Benchmark** | `226 / 308` | **0.8542** | **0.8996** | **1.2825** | **0.7173** | [m305_predictions_metrics.json](results/m305_predictions_metrics.json) |
+| **Zero-Overlap Antibody Holdout** | `230 / 258` | **0.8487** | **0.7378** | **0.8065** | **0.5322** | [improved_ab_test_metrics.json](results/improved_ab_test_metrics.json) |
+| **Zero-Overlap General Proteins** | `851 / 879` | **0.3705** | **0.3307** | **1.8247** | **1.0521** | [test_predictions_metrics.json](results/test_predictions_metrics.json) |
+
+### Key Takeaways & Scope
+- Compared to the original repository checkpoint on `M305`, fine-tuning reduced `RMSE` by **38%** (`2.0822 → 1.2825`), reduced `MAE` by **40%** (`1.2029 → 0.7173`), increased `PCC` (`0.7727 → 0.8542`), and raised $R^2$ (`0.0555 → 0.6431`).
+- **MC-Dropout Calibration (`M305`):** Uncertainty tracks real error (`Uncertainty vs |Error| PCC = 0.3802`): low-uncertainty predictions average `0.4428 kcal/mol` MAE compared to `1.1071 kcal/mol` on high-uncertainty predictions.
+- **Intended domain:** Built specifically for **antibody–antigen** interactions (`~85–90%` correlation). Unseen general non-antibody protein complexes (`SKEMPI 2.0`) have much higher structural diversity and experimental noise (`~0.37` PCC, matching the non-homologous cross-family behavior reported in Table 2 of the abCAN paper).
+
+---
+
+## Quick Start
 
 ### Prerequisites
-- Python 3.10+
-- Node.js 18+
+- **Python 3.10+** (3.11 recommended)
+- **Node.js 18+** & `npm`
+- **Optional GPU:** NVIDIA CUDA GPU (runs comfortably on a 4 GB RTX 3050 for both inference and training)
 
-### 1. Backend Setup
+### 1. Install Dependencies
+
+**Backend (Python):**
 ```bash
 pip install -r requirements.txt
-python server.py
 ```
-*Backend runs on `http://127.0.0.1:8000` by default. Deployment & security env vars:*
-- `ABCAN_HOST` (default `127.0.0.1`), `ABCAN_PORT` (default `8000`)
-- `ABCAN_CKPT` (default `ckpt/pre-trained_model.pt`)
-- `ABCAN_ALLOWED_ORIGINS` (comma-separated CORS origins; defaults to localhost `5173`/`4173`)
-- `ABCAN_MAX_UPLOAD_MB` (default `20`), `ABCAN_CACHE_MAX_STRUCTURES` (default `32`)
-- `ABCAN_UPLOAD_DIR` (default `uploads`), `ABCAN_DATA_DIR` (default `data`)
+> **GPU Note (Windows / CUDA):** If `pip` installs a CPU-only PyTorch wheel, install the CUDA build matching your driver (e.g., `pip install torch==2.1.2+cu118 --index-url https://download.pytorch.org/whl/cu118`). Note `requirements.txt` pins `numpy<2.0.0` and `scipy<1.14.0` for compatibility.
 
-*(Uploads enforce strict `.pdb` filename sanitization, streaming size limits, UTF-8/text & `ATOM`/`HETATM` validation, and atomic temporary-file parsing.)*
-
-### 2. Frontend Setup
+**Frontend (React 19 + Vite 8 + 3Dmol.js):**
 ```bash
 cd frontend
 npm install
+cd ..
+```
+
+### 2. Run the Full Application
+
+**Windows One-Click Launcher:**
+```cmd
+start_abCAN.bat
+```
+This opens the FastAPI backend (`http://127.0.0.1:8000`), starts the Vite dashboard (`http://localhost:5173`), and launches your browser.
+
+**Manual Launch (two terminals):**
+```bash
+# Terminal 1 — Backend API
+python server.py
+
+# Terminal 2 — Frontend UI
+cd frontend
 npm run dev
 ```
-*Dashboard runs on `http://localhost:5173`.*
 
-On Windows, you can also launch both with `start_abCAN.bat`.
+<details>
+<summary>Backend Deployment & Security Environment Variables</summary>
 
----
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `ABCAN_HOST` | `127.0.0.1` | FastAPI bind address |
+| `ABCAN_PORT` | `8000` | FastAPI listen port |
+| `ABCAN_CKPT` | `ckpt/pre-trained_model.pt` | Checkpoint path loaded on startup |
+| `ABCAN_ALLOWED_ORIGINS` | `http://localhost:5173,...` | Comma-separated CORS origins |
+| `ABCAN_MAX_UPLOAD_MB` | `20` | Max `.pdb` upload size (MB) |
+| `ABCAN_CACHE_MAX_STRUCTURES` | `32` | Max parsed complexes kept in RAM |
+| `ABCAN_UPLOAD_DIR` | `uploads` | Runtime staged/uploaded PDB folder |
+| `ABCAN_DATA_DIR` | `data` | Bundled dataset directory |
 
-## API Reference
+*(All uploads enforce strict filename sanitization, UTF-8/text validation, and `ATOM`/`HETATM` verification.)*
 
-- `GET /health` — Service health, compute device, and model load status.
-- `GET /model-info` — Active checkpoint configuration and training provenance.
-- `GET /benchmarks` — Saved M305 evaluation metrics and parity plot points.
-- `GET /structures` — Lists uploaded and bundled `.pdb` complexes with dataset chain presets.
-- `GET /structures/{filename}/inspect` — Extracts chains, residue counts, interface sites, and antibody residue lists.
-- `POST /upload` & `GET /pdb/{filename}` — Uploads/serves sanitized `.pdb` files in `uploads/`.
-- `POST /optimize/single` — Evaluates all 19 substitutions at a target position (`mc_samples`, `include_developability`).
-- `POST /optimize/multi` — Evaluates combinatorial mutations across multiple sites.
-- `POST /optimize/screen` — Synchronous global 5.0 Å interface screen (top 100 candidates).
-- `POST /optimize/screen/start` & `GET /optimize/screen/status/{job_id}` — Asynchronous interface screen with per-residue progress polling.
-- `POST /optimize/alanine-scan` — Ranks binding hotspots across the 5.0 Å interface.
-- `POST /explain` — Returns antigen distance, interface status, sequence neighborhood, partner contacts ($\le 5.0$ Å), and developability liabilities.
+</details>
 
 ---
 
-## CLI Usage, Training & Testing
+## CLI Usage (Prediction & Optimization)
 
-### Single Prediction
+### Single or Multi-Site $\Delta\Delta G$ Prediction (`predict.py`)
+Format mutations as `<WildType><Chain><ResNum><Mutant>` (e.g., `VH50T`) or comma-separated for simultaneous mutations:
 ```bash
 python predict.py ./data/2B2X.pdb HL_A VH50T,EH64K,FH99W,QL28S,YL52N
 ```
 
-### Optimization & Alanine Scan
+### Saturation Scan, Combinatorial Search & Alanine Scan (`optimize.py`)
 ```bash
+# 1. Single-site saturation scan with 5x MC-Dropout uncertainty
 python optimize.py ./data/pdbs/1a22.pdb A_B --single A:25 --mc_samples 5
-python optimize.py ./data/pdbs/1a22.pdb A_B --alanine
+
+# 2. Multi-site combinatorial optimization (top 3 per site)
+python optimize.py ./data/2B2X.pdb HL_A --multi H:50 L:28 --top_k 3 --mc_samples 5
+
+# 3. Full 5.0 A interface Alanine hotspot scan
+python optimize.py ./data/pdbs/1a22.pdb A_B --alanine --mc_samples 5
 ```
 
-### Benchmark Evaluation & MC-Dropout Calibration
-```bash
-python scripts/evaluate_pretrained.py --csv data/splits/test.csv --mc_samples 5 --output results/test_predictions.csv
-```
-Outputs predictions (`results/test_predictions.csv`), skipped-row diagnostics (`results/test_predictions_skipped.csv`), and summary + calibration metrics (`results/test_predictions_metrics.json`).
+---
 
-### Reproducible Training / Fine-Tuning
-```bash
-python scripts/train.py --train_csv data/splits/train.csv --val_csv data/splits/val.csv --test_csv data/splits/test.csv --seed 42 --save_path ckpt/custom_model.pt
-```
-Saves deterministic checkpoints (config, seed, optimizer/scheduler states, epoch history), training curves (`*_history.csv`), reproducible run manifest (`*_run.json`), and final held-out test metrics (`*_test_predictions.csv`).
+## Training, Fine-Tuning & Evaluation
 
-### Automated Test Suite
+### 1. Build Cleaned Zero-Leakage Splits (`scripts/prepare_datasets.py`)
+Combines `data/external/skempi2/skempi_v2.csv`, `data/external/ab_bind/AB-Bind_experimental_data.csv`, and local/RCSB PDB structures, removes unmappable rows, and writes zero-PDB-overlap splits into `data/cleaned_splits/` and `data/cleaned_pdbs/`:
 ```bash
+python -u scripts/prepare_datasets.py
+```
+
+### 2. Fine-Tune From Existing Checkpoint (`scripts/train.py`)
+Uses dynamic coarse-grained padding and VRAM token-budget mini-batching (`~1.4 GiB` peak VRAM on an RTX 3050) with `AdamW`, `CosineAnnealingLR`, `SmoothL1 + PCC` loss, and early stopping:
+```bash
+python -u scripts/train.py \
+  --train_csv data/cleaned_splits/train.csv \
+  --val_csv data/cleaned_splits/val.csv \
+  --test_csv data/cleaned_splits/test.csv \
+  --pdb_dir data/cleaned_pdbs \
+  --resume ckpt/pre-trained_model.pt \
+  --save_path ckpt/custom_model.pt \
+  --epochs 12 --batch_size 8 --grad_accum 2 \
+  --lr 1.5e-4 --pcc_weight 0.15 --antibody_weight 2.0 \
+  --patience 5 --L_max 800 --seed 42
+```
+
+### 3. Resume Interrupted Training or Train From Scratch
+```bash
+# Resume a paused checkpoint with optimizer & scheduler states restored
+python -u scripts/train.py --resume ckpt/custom_model.pt --resume_optimizer --save_path ckpt/custom_model.pt --epochs 8
+
+# Train 100% from random initialization (omit --resume)
+python -u scripts/train.py --save_path ckpt/scratch_model.pt --epochs 20 --batch_size 8 --grad_accum 2 --lr 3e-4 --L_max 800 --seed 42
+```
+Training automatically writes `*_history.csv`, `*_run.json`, and held-out test metrics (`*_test_predictions.csv`).
+
+### 4. Evaluate Any Checkpoint (`scripts/evaluate_pretrained.py`)
+```bash
+# General zero-overlap test split
+python -u scripts/evaluate_pretrained.py --csv data/cleaned_splits/test.csv --pdb_dir data/cleaned_pdbs --ckpt ckpt/pre-trained_model.pt --output results/test_predictions.csv --metrics_out results/test_predictions_metrics.json --mc_samples 5
+
+# M305 antibody benchmark
+python -u scripts/evaluate_pretrained.py --csv data/M305.csv --pdb_dir data/pdbs --ckpt ckpt/pre-trained_model.pt --output results/m305_predictions.csv --metrics_out results/m305_predictions_metrics.json --mc_samples 5
+```
+
+---
+
+## Testing & Code Verification
+
+Run the automated backend/API/science unit tests and frontend linter + production build:
+
+```bash
+# Backend & model property tests (13 test cases: parsing, insertion codes, antisymmetry, API guards)
 python -m unittest discover -s tests -v
+
+# Frontend lint & production bundle
+cd frontend
+npm run lint
+npm run build
 ```
+
+---
+
+## Project Layout
+
+```text
+abCAN-DRUGS/
+├── ckpt/
+│   └── pre-trained_model.pt        # Single active checkpoint (2.59M params, L_max=800)
+├── data/
+│   ├── M305.csv                    # Antibody benchmark dataset
+│   ├── pdbs/ & splits/             # Bundled 344 complexes and original splits
+│   ├── cleaned_pdbs/               # Validated 349 training/eval PDBs
+│   ├── cleaned_splits/             # Zero-leakage train/val/test/antibody_test CSVs
+│   └── external/                   # SKEMPI 2.0 CSV & AB-Bind CSV + PDBs
+├── frontend/
+│   ├── index.html                  # App shell & favicon
+│   └── src/                        # React 19 UI (App.jsx, main.jsx, index.css)
+├── results/                        # Saved benchmark metrics, predictions & retrain logs
+├── scripts/
+│   ├── model.py                    # Progressive Encoding + antisymmetric Decoder
+│   ├── process_input.py            # PDB parser, 5A interface extraction & mutation checks
+│   ├── developability.py           # Sequence liability & charge shift checks
+│   ├── prepare_datasets.py         # Dataset cleaning & zero-overlap splitting
+│   ├── train.py                    # VRAM-budgeted GPU/CPU training & fine-tuning
+│   └── evaluate_pretrained.py      # Batched evaluation & MC-dropout calibration
+├── tests/test_abcan.py             # Automated unit & FastAPI integration suite (13 tests)
+├── predict.py                      # Single/multi-mutation CLI predictor
+├── optimize.py                     # Saturation, combinatorial & Alanine scan CLI
+├── server.py                       # FastAPI REST backend
+├── requirements.txt                # Python dependencies
+└── start_abCAN.bat                 # Windows one-click server + UI launcher
+```
+
+---
+
+## API Overview
+
+| Method & Endpoint | Purpose |
+| :--- | :--- |
+| `GET /health` | Service status, active compute device (`cuda`/`cpu`), and loaded model state |
+| `GET /model-info` | Active checkpoint hyperparameters and training provenance |
+| `GET /benchmarks` | Saved `test_predictions` and `m305_predictions` metrics, calibration, and scatter points |
+| `GET /structures` & `GET /structures/{filename}/inspect` | Available `.pdb` complexes, chain extraction, and 5.0 Å interface sites |
+| `POST /upload` & `GET /pdb/{filename}` | Validated `.pdb` upload and structure retrieval |
+| `POST /optimize/single` | 19-variant saturation mutagenesis at a position (`mc_samples`, `include_developability`) |
+| `POST /optimize/multi` | Multi-site combinatorial variant scoring |
+| `POST /optimize/screen` & `/screen/start` & `/screen/status/{job_id}` | Synchronous and async full-interface mutation screening |
+| `POST /optimize/alanine-scan` | 5.0 Å interface Alanine hotspot ranking |
+| `POST /explain` | Antigen distance, partner contacts ($\le 5.0$ Å), and developability flags |
+
+---
+
+## Citation & License
+
+This platform builds upon the **abCAN** architecture and methodology. If you use it in research, please cite the original authors:
+
+> Gong C., Weng N., Liu H., Qian Z., Shen Y., Liu H., Ming W. *abCAN: a practical and novel attention network for predicting mutant antibody affinity.* **Briefings in Bioinformatics**, 2025, 26(5), bbaf464. [https://doi.org/10.1093/bib/bbaf464](https://doi.org/10.1093/bib/bbaf464)
+
+The abCAN paper is published under the Creative Commons Attribution Non-Commercial License (**CC BY-NC 4.0**). Use external datasets (**SKEMPI 2.0**, **AB-Bind**) in accordance with their respective academic citations and licenses.
