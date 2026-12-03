@@ -1645,3 +1645,136 @@ body,
     display: none;
   }
 }
+
+.export-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.heatmap-wrap {
+  padding: 0.55rem 0.65rem 0.75rem;
+  overflow-x: auto;
+}
+
+.heatmap-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  margin-bottom: 0.45rem;
+}
+
+.heatmap-grad {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(52, 199, 89, 0.8), rgba(148, 163, 184, 0.2), rgba(255, 59, 48, 0.8));
+}
+
+.heatmap-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+}
+
+.heatmap-table th {
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 0.2rem 0.12rem;
+  text-align: center;
+}
+
+.heatmap-pos {
+  font-weight: 600;
+  color: var(--text-primary);
+  padding-right: 0.35rem;
+  white-space: nowrap;
+}
+
+.heatmap-cell {
+  text-align: center;
+  padding: 0.24rem 0.15rem;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #111827;
+  font-weight: 600;
+  min-width: 24px;
+  transition: transform 0.1s ease;
+}
+
+.heatmap-cell:hover {
+  transform: scale(1.08);
+  outline: 1.5px solid var(--apple-blue);
+}
+
+.heatmap-cell.selected {
+  outline: 2px solid var(--apple-blue);
+}
+
+.heatmap-wt,
+.heatmap-empty {
+  text-align: center;
+  color: var(--text-muted);
+  background: rgba(148, 163, 184, 0.08);
+  border-radius: 4px;
+}
+
+.hotspot-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.55rem 0.7rem;
+}
+
+.hotspot-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.32rem 0.45rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: rgba(148, 163, 184, 0.06);
+  cursor: pointer;
+  text-align: left;
+}
+
+.hotspot-row:hover,
+.hotspot-row.selected {
+  background: var(--apple-blue-soft);
+  border-color: rgba(0, 113, 227, 0.25);
+}
+
+.hotspot-mut {
+  width: 68px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.hotspot-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(60, 60, 67, 0.1);
+  overflow: hidden;
+}
+
+.hotspot-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.hotspot-val {
+  width: 52px;
+  text-align: right;
+  font-size: 0.74rem;
+  font-weight: 600;
+  flex-shrink: 0;
+}

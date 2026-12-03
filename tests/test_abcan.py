@@ -196,6 +196,30 @@ class TestDevelopabilityAndCalibration(unittest.TestCase):
         lys = assess_developability(self.protein_1a22.complex, "FA25K")
         self.assertEqual(lys["delta_charge"], 1.0)
 
+    def test_steric_clash_and_cavity_heuristics(self):
+        # Find a real Ala/Gly position and Trp/Phe/Tyr position on chain A for 1a22
+        seq_a = self.protein_1a22.complex["A"]["sequence"]
+        idx_a = self.protein_1a22.complex["A"]["seq_index"]
+        small_pos = next((pos for aa, pos in zip(seq_a, idx_a) if aa in {"G", "A", "S"}), None)
+        large_pos = next((pos for aa, pos in zip(seq_a, idx_a) if aa in {"F", "Y", "W"}), None)
+        self.assertIsNotNone(small_pos)
+        self.assertIsNotNone(large_pos)
+
+        small_wt = seq_a[idx_a.index(small_pos)]
+        clash = assess_developability(
+            self.protein_1a22.complex,
+            f"{small_wt}A{small_pos}W",
+            min_distance_to_antigen=3.2,
+        )
+        self.assertGreater(clash["delta_volume"], 90.0)
+        self.assertEqual(clash["risk_level"], "high")
+        self.assertTrue(any("steric clash" in f.lower() for f in clash["flags"]))
+
+        large_wt = seq_a[idx_a.index(large_pos)]
+        cavity = assess_developability(self.protein_1a22.complex, f"{large_wt}A{large_pos}G")
+        self.assertLess(cavity["delta_volume"], -70.0)
+        self.assertTrue(any("cavity loss" in f.lower() for f in cavity["flags"]))
+
     def test_calibration_metrics(self):
         y_true = np.array([0.0, 0.2, 1.0, 2.5, 4.0, 5.0])
         y_pred = np.array([0.05, 0.25, 0.8, 1.9, 2.8, 3.0])
@@ -339,6 +363,50 @@ class TestServerAPIAndProtections(unittest.TestCase):
                 self.assertIn("m305", bench["splits"])
                 self.assertIn("antibody_test", bench["splits"])
                 self.assertIn("test", bench["splits"])
+
+                # Health, model-info, and structures endpoints
+                health = server.health_check()
+                self.assertEqual(health["status"], "ok")
+                self.assertTrue(health["model_loaded"])
+                minfo = server.model_info()
+                self.assertIn("config", minfo)
+                structs = server.list_structures()
+                self.assertGreater(len(structs["structures"]), 0)
+
+                # Single-site optimization endpoint
+                single = server.optimize_single(
+                    server.SingleOptRequest(filename="1a22.pdb", position="A:25", chains="A_B")
+                )
+                self.assertEqual(len(single["results"]), 19)
+                self.assertIn("developability", single["results"][0])
+
+                # Multi-site combinatorial endpoint
+                multi = server.optimize_multi(
+                    server.MultiOptRequest(filename="1a22.pdb", positions=["A:25", "A:26"], top_k=2, chains="A_B")
+                )
+                self.assertEqual(len(multi["results"]), 4)
+
+                # Alanine scan endpoint
+                ala = server.optimize_alanine_scan(
+                    server.AlanineScanRequest(filename="1a22.pdb", chains="A_B")
+                )
+                self.assertGreater(len(ala["results"]), 0)
+
+                # Async screen job start + polling with full matrix_results
+                started = server.start_optimize_screen(
+                    server.ScreenRequest(filename="1a22.pdb", chains="A_B")
+                )
+                self.assertIn("job_id", started)
+                job_id = started["job_id"]
+                job_status = None
+                for _ in range(120):
+                    job_status = server.get_screen_status(job_id)
+                    if job_status["status"] in {"completed", "error"}:
+                        break
+                    await asyncio.sleep(0.1)
+                self.assertIsNotNone(job_status)
+                self.assertEqual(job_status["status"], "completed")
+                self.assertGreater(len(job_status["matrix_results"]), len(job_status["results"]))
 
         asyncio.run(_run())
 

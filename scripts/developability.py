@@ -9,6 +9,30 @@ _CHARGE_MAP = {
     "E": -1.0,
 }
 
+# Residue van der Waals volumes in A^3 (Harpaz et al. / Zamyatnin)
+_VOLUME_MAP = {
+    "G": 60.1,
+    "A": 88.6,
+    "S": 89.0,
+    "C": 108.5,
+    "D": 111.1,
+    "P": 112.7,
+    "N": 114.1,
+    "T": 116.1,
+    "E": 138.4,
+    "V": 140.0,
+    "Q": 143.8,
+    "H": 153.2,
+    "M": 162.9,
+    "I": 166.7,
+    "L": 166.7,
+    "K": 168.6,
+    "R": 173.4,
+    "F": 189.9,
+    "Y": 193.6,
+    "W": 227.8,
+}
+
 _GLYCO_RE = re.compile(r"N[^P][ST]")
 
 
@@ -34,10 +58,15 @@ def _window_motifs(seq: str, idx: int) -> set[str]:
     return motifs
 
 
-def assess_developability(protein_complex: dict, mutation_str: str) -> dict:
-    """Evaluate sequence-level developability liabilities introduced by a mutation string."""
+def assess_developability(
+    protein_complex: dict,
+    mutation_str: str,
+    min_distance_to_antigen: float | None = None,
+) -> dict:
+    """Evaluate sequence and steric developability liabilities introduced by a mutation string."""
     flags: list[str] = []
     delta_charge = 0.0
+    delta_volume = 0.0
     high_risk = False
 
     # Build mutable sequence copies per chain
@@ -51,12 +80,21 @@ def assess_developability(protein_complex: dict, mutation_str: str) -> dict:
             continue
 
         delta_charge += _CHARGE_MAP.get(new_aa, 0.0) - _CHARGE_MAP.get(ori_aa, 0.0)
+        tok_vol_diff = _VOLUME_MAP.get(new_aa, 0.0) - _VOLUME_MAP.get(ori_aa, 0.0)
+        delta_volume += tok_vol_diff
 
         if new_aa == "C" and ori_aa != "C":
             flags.append(f"Unpaired Cys introduced ({tok})")
             high_risk = True
         elif new_aa in {"M", "W"} and ori_aa != new_aa:
             flags.append(f"Oxidation/hydrophobic motif ({tok})")
+
+        if (min_distance_to_antigen is not None and min_distance_to_antigen <= 4.5 and tok_vol_diff >= 60.0) or tok_vol_diff >= 85.0:
+            flags.append(f"Potential steric clash (+{tok_vol_diff:.0f} A^3 in {tok})")
+            if min_distance_to_antigen is not None and min_distance_to_antigen <= 4.0 and tok_vol_diff >= 90.0:
+                high_risk = True
+        elif tok_vol_diff <= -70.0:
+            flags.append(f"Large cavity loss ({tok_vol_diff:.0f} A^3 in {tok})")
 
         chain_data = protein_complex.get(chain_id)
         if not chain_data or pos not in chain_data.get("seq_index", []):
@@ -77,5 +115,6 @@ def assess_developability(protein_complex: dict, mutation_str: str) -> dict:
     return {
         "flags": flags,
         "delta_charge": round(delta_charge, 1),
+        "delta_volume": round(delta_volume, 1),
         "risk_level": risk_level,
     }

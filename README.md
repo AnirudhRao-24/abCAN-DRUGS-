@@ -1,5 +1,7 @@
 # abCAN-DRUGS: Structure-Based Antibody Affinity & Mutation Engineering Workbench
 
+[![CI](https://github.com/AnirudhRao-24/abCAN-DRUGS-/actions/workflows/ci.yml/badge.svg)](https://github.com/AnirudhRao-24/abCAN-DRUGS-/actions/workflows/ci.yml)
+
 ![abCAN Architecture](data/architecture.png)
 
 **abCAN-DRUGS** is an end-to-end geometric deep learning platform and interactive 3D molecular workbench for predicting how amino-acid mutations change antibody–antigen binding affinity ($\Delta\Delta G$, in kcal/mol) — **requiring only the wild-type complex structure (`.pdb`) and target mutations**, without needing mutant crystal structures.
@@ -12,12 +14,12 @@ Built on the **abCAN** (*Attention Network for Predicting Mutant Antibody Affini
 
 - **No mutant structures needed:** Predicts $\Delta\Delta G$ directly from wild-type backbone geometry (`N`, `CA`, `C`, `O`) and sequence substitutions.
 - **Mathematically antisymmetric readout:** Enforces $\Delta\Delta G(\text{WT} \to \text{Mut}) = -\Delta\Delta G(\text{Mut} \to \text{WT})$ and $\Delta\Delta G(\text{WT} \to \text{WT}) = 0.0$ strictly by construction in [scripts/model.py](scripts/model.py).
-- **Four interactive optimization workflows:**
-  1. **Single-Site Saturation:** Screen all 19 standard amino-acid substitutions at any residue.
-  2. **Combinatorial Multi-Site Search:** Evaluate Cartesian combinations of top-$k$ substitutions across multiple sites.
-  3. **Global Interface Screen:** Automatically detects 5.0 Å paratope–epitope interface residues and scans the full binding interface with live progress polling.
-  4. **Interface Alanine Scan:** Ranks energetic binding hotspots across the antibody interface.
-- **Reliable confidence & safety checks:** 5-pass MC-Dropout uncertainty ($\Delta\Delta G \pm \sigma$) paired with developability liability detection (unpaired `Cys`, `N-X-S/T` glycosylation, `NG`/`NS`/`NT` deamidation, `DG`/`DS` isomerization, and $\Delta q$ net charge shifts) in [scripts/developability.py](scripts/developability.py).
+- **Four interactive optimization workflows (plus 3D click-to-select):**
+  1. **Single-Site Saturation:** Screen all 19 standard amino-acid substitutions at any residue (or click any antibody residue directly on the 3D structure).
+  2. **Combinatorial Multi-Site Search:** Evaluate Cartesian combinations of top-$k$ substitutions across 2–4 selected sites.
+  3. **Global Interface Screen:** Automatically detects 5.0 Å paratope–epitope interface residues, scans the full binding interface with live progress polling, and visualizes results in an interactive **Residue × 20-AA ΔΔG Heatmap**.
+  4. **Interface Alanine Scan:** Ranks energetic binding hotspots across the antibody interface with an interactive **Hotspot Bar Chart**.
+- **Reliable confidence, safety checks & structural exports:** 5-pass MC-Dropout uncertainty ($\Delta\Delta G \pm \sigma$) paired with sequence & steric developability checks (unpaired `Cys`, `N-X-S/T` glycosylation, `NG`/`NS`/`NT` deamidation, `DG`/`DS` isomerization, $\Delta q$ net charge shifts, and side-chain volume clash/cavity heuristics `ΔVol`) in [scripts/developability.py](scripts/developability.py), plus one-click **CSV**, engineered **FASTA**, and **PyMOL (`.pml`)** exports.
 - **Strict PDB-to-mutation verification:** Explicitly catches missing chains or residue mismatches (`MutationMismatchError` in [scripts/process_input.py](scripts/process_input.py)) rather than silently skipping or corrupting predictions, and supports long chains up to `L_max = 800`.
 
 ---
@@ -197,7 +199,7 @@ python -u scripts/evaluate_pretrained.py --csv data/M305.csv --pdb_dir data/pdbs
 Run the automated backend/API/science unit tests and frontend linter + production build:
 
 ```bash
-# Backend & model property tests (13 test cases: parsing, insertion codes, antisymmetry, API guards)
+# Backend & model property tests (14 test cases: parsing, steric/dev checks, antisymmetry, API endpoints)
 python -m unittest discover -s tests -v
 
 # Frontend lint & production bundle
@@ -234,7 +236,7 @@ abCAN-DRUGS/
 │   └── evaluate_pretrained.py      # Batched evaluation & MC-dropout calibration
 ├── .github/workflows/ci.yml        # Automated GitHub Actions CI (lint, build, unittest)
 ├── Dockerfile                      # Multi-stage production container image
-├── tests/test_abcan.py             # Automated unit & FastAPI integration suite (13 tests)
+├── tests/test_abcan.py             # Automated unit & FastAPI integration suite (14 tests)
 ├── predict.py                      # Single/multi-mutation CLI predictor
 ├── optimize.py                     # Saturation, combinatorial & Alanine scan CLI
 ├── server.py                       # FastAPI REST backend (+ static UI serving when built)
@@ -255,7 +257,7 @@ abCAN-DRUGS/
 | `POST /upload`, `POST /fetch-pdb`, & `GET /pdb/{filename}` | Validated `.pdb` upload, one-click RCSB ID download, and structure retrieval |
 | `POST /optimize/single` | 19-variant saturation mutagenesis at a position (`mc_samples`, `include_developability`) |
 | `POST /optimize/multi` | Multi-site combinatorial variant scoring |
-| `POST /optimize/screen` & `/screen/start` & `/screen/status/{job_id}` | Synchronous and async full-interface mutation screening |
+| `POST /optimize/screen` & `/screen/start` & `/screen/status/{job_id}` | Synchronous and async full-interface mutation screening (+ heatmap `matrix_results`) |
 | `POST /optimize/alanine-scan` | 5.0 Å interface Alanine hotspot ranking |
 | `POST /explain` | Antigen distance, partner contacts ($\le 5.0$ Å), and developability flags |
 

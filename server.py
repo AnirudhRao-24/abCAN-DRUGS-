@@ -567,7 +567,7 @@ class SingleOptRequest(BaseModel):
 @app.post("/optimize/single")
 def optimize_single(req: SingleOptRequest):
     try:
-        _, _, protein_obj = get_or_parse_protein(req.filename, req.chains)
+        _, effective_chains, protein_obj = get_or_parse_protein(req.filename, req.chains)
         with MODEL_LOCK:
             res = optimize_position(
                 MODEL,
@@ -576,8 +576,21 @@ def optimize_single(req: SingleOptRequest):
                 device,
                 req.position,
                 mc_samples=req.mc_samples,
-                include_developability=req.include_developability,
+                include_developability=False,
             )
+        if req.include_developability:
+            min_dist = None
+            if ":" in req.position:
+                c_id, p_str = req.position.split(":", 1)
+                try:
+                    ctx = protein_obj.get_structural_context(c_id.strip(), int(p_str.strip()), effective_chains)
+                    min_dist = ctx.get("distance_to_antigen") if ctx else None
+                except ValueError:
+                    min_dist = None
+            for r in res:
+                r["developability"] = assess_developability(
+                    protein_obj.complex, r["mutation"], min_distance_to_antigen=min_dist
+                )
         return {"results": res}
     except HTTPException:
         raise
@@ -663,7 +676,7 @@ def optimize_screen(req: ScreenRequest):
                     all_results.append(r)
 
         all_results.sort(key=lambda x: x["ddg"])
-        return {"results": all_results[:100]}
+        return {"results": all_results[:100], "matrix_results": all_results}
     except HTTPException:
         raise
     except Exception as exc:
@@ -724,6 +737,7 @@ def start_optimize_screen(req: ScreenRequest):
                     SCREEN_JOBS[job_id]["status"] = "completed"
                     SCREEN_JOBS[job_id]["current_residue"] = None
                     SCREEN_JOBS[job_id]["results"] = all_results[:100]
+                    SCREEN_JOBS[job_id]["matrix_results"] = all_results
             except Exception as exc:
                 logger.exception("Background interface screen job %s failed", job_id)
                 with SCREEN_JOBS_LOCK:
@@ -808,7 +822,9 @@ def explain_prediction(req: ExplainRequest):
                     "partner_contacts": protein_obj.get_partner_contacts(
                         chain_id, pos, effective_chains, radius=5.0
                     ),
-                    "developability": assess_developability(protein_obj.complex, mut),
+                    "developability": assess_developability(
+                        protein_obj.complex, mut, min_distance_to_antigen=ctx["distance_to_antigen"]
+                    ),
                 })
 
         return {"contexts": contexts}

@@ -7,13 +7,16 @@ import {
   ArrowLeftRight,
   ArrowRight,
   ArrowUpDown,
+  BarChart2,
   Check,
   Copy,
   Cpu,
   Download,
+  FileText,
   Filter,
   HelpCircle,
   Layers,
+  LayoutGrid,
   Maximize2,
   Minimize2,
   Moon,
@@ -23,6 +26,8 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sun,
+  Table,
+  Terminal,
   Upload,
   X,
 } from 'lucide-react';
@@ -52,14 +57,26 @@ const parseMutationToken = (mut) => {
   const token = mut.trim();
   const colonMatch = token.match(/^([A-Za-z0-9]+):([A-Za-z-])(-?\d+)[A-Za-z]?([A-Za-z-])$/);
   if (colonMatch) {
-    return { chain: colonMatch[1], pos: parseInt(colonMatch[3], 10) };
+    return {
+      chain: colonMatch[1],
+      wt: colonMatch[2],
+      pos: parseInt(colonMatch[3], 10),
+      mutAa: colonMatch[4],
+    };
   }
   const stdMatch = token.match(/^([A-Za-z-])([A-Za-z0-9])(-?\d+)[A-Za-z]?([A-Za-z-])$/);
   if (stdMatch) {
-    return { chain: stdMatch[2], pos: parseInt(stdMatch[3], 10) };
+    return {
+      chain: stdMatch[2],
+      wt: stdMatch[1],
+      pos: parseInt(stdMatch[3], 10),
+      mutAa: stdMatch[4],
+    };
   }
   return null;
 };
+
+const AA_ORDER = ['A', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'K', 'L', 'M', 'N', 'P', 'Q', 'R', 'S', 'T', 'V', 'W', 'Y'];
 
 const parseChainGroups = (chainsStr) => {
   const parts = (chainsStr || '').split('_');
@@ -86,7 +103,7 @@ const parsePosKey = (posKey) => {
 };
 
 function App() {
-  const [page, setPage] = useState('workbench'); // 'overview' | 'workbench' | 'screening' | 'model' | 'docs'
+  const [page, setPage] = useState('workbench'); // 'overview' | 'workbench' | 'model' | 'docs'
   const [workflowMode, setWorkflowMode] = useState('single'); // 'single' | 'multi' | 'screen' | 'alanine'
 
   // Structure & chain selection state (no manual text entry required)
@@ -108,7 +125,9 @@ function App() {
   // Results, filtering, sorting & history
   const [results, setResults] = useState([]);
   const [screenResults, setScreenResults] = useState([]);
+  const [screenMatrix, setScreenMatrix] = useState([]);
   const [alanineResults, setAlanineResults] = useState([]);
+  const [resultsView, setResultsView] = useState('table'); // 'table' | 'visual'
   const [runHistory, setRunHistory] = useState([]);
   const [sortBy, setSortBy] = useState('ddg'); // 'ddg' | 'pos'
 
@@ -140,8 +159,9 @@ function App() {
   const containerRef = useRef(null);
   const fileInputRef = useRef(null);
   const resultsRef = useRef(null);
+  const onResidueClickRef = useRef(null);
 
-  const isViewerPage = page === 'workbench' || page === 'screening';
+  const isViewerPage = page === 'workbench';
 
   const fetchStructures = useCallback(async () => {
     try {
@@ -294,6 +314,15 @@ function App() {
         }
       }
 
+      viewer.setClickable({}, false, () => {});
+      if (ab.length > 0) {
+        viewer.setClickable({ chain: ab }, true, (atom) => {
+          if (atom && atom.chain !== undefined && atom.resi !== undefined) {
+            onResidueClickRef.current?.(`${atom.chain}:${atom.resi}`);
+          }
+        });
+      }
+
       viewer.render();
     },
     [chainsStr, colorMode, repStyle, showContacts, showInterfaceFootprint, structureMeta, studioLight]
@@ -434,6 +463,9 @@ function App() {
       for (const r of structureMeta.residues_by_chain[cid] || []) {
         const opt = {
           key: `${cid}:${r.pos}`,
+          aa: r.aa,
+          chain: cid,
+          pos: r.pos,
           label: `${cid}:${r.pos} · ${r.aa}${r.is_interface ? ' · Interface' : ''}`,
           isInterface: r.is_interface,
         };
@@ -467,6 +499,25 @@ function App() {
     return filtered;
   }, [workflowMode, screenResults, alanineResults, results, onlyStabilizing, onlyLowRisk, sortBy]);
 
+  const heatmapGrid = useMemo(() => {
+    const source = screenMatrix.length > 0 ? screenMatrix : screenResults;
+    if (source.length === 0) return null;
+    const rowsByPos = new Map();
+    for (const r of source) {
+      const tok = parseMutationToken(r.mutation.split(',')[0]);
+      if (!tok) continue;
+      const posKey = r.position || `${tok.chain}:${tok.pos}`;
+      if (!rowsByPos.has(posKey)) {
+        rowsByPos.set(posKey, { posKey, chain: tok.chain, pos: tok.pos, wt: tok.wt, cells: {} });
+      }
+      rowsByPos.get(posKey).cells[tok.mutAa] = r;
+    }
+    const rows = Array.from(rowsByPos.values()).sort((a, b) =>
+      a.chain !== b.chain ? a.chain.localeCompare(b.chain) : a.pos - b.pos
+    );
+    return rows;
+  }, [screenMatrix, screenResults]);
+
   const summaryKpis = useMemo(() => {
     if (activeRows.length === 0) return null;
     const best = activeRows.reduce((min, r) => (r.ddg < min ? r.ddg : min), Infinity);
@@ -485,6 +536,7 @@ function App() {
     setSelectedExplanation(null);
     setResults([]);
     setScreenResults([]);
+    setScreenMatrix([]);
     setAlanineResults([]);
     setPdbFile(filename);
     await inspectStructure(filename);
@@ -523,6 +575,7 @@ function App() {
     setSelectedExplanation(null);
     setResults([]);
     setScreenResults([]);
+    setScreenMatrix([]);
     setAlanineResults([]);
 
     const formData = new FormData();
@@ -574,6 +627,7 @@ function App() {
     setSelectedExplanation(null);
     setResults([]);
     setScreenResults([]);
+    setScreenMatrix([]);
     setAlanineResults([]);
     try {
       const res = await axios.post(`${API_BASE}/fetch-pdb`, { pdb_id: cleanId });
@@ -595,7 +649,7 @@ function App() {
     }, 60);
   };
 
-  const recordRun = (modeLabel, targetLabel, rows) => {
+  const recordRun = (modeLabel, targetLabel, rows, extra = {}) => {
     if (!rows || rows.length === 0) return;
     const entry = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -604,6 +658,7 @@ function App() {
       chains: chainsStr,
       mode: workflowMode,
       rows,
+      ...extra,
     };
     setRunHistory((prev) => [entry, ...prev].slice(0, 10));
   };
@@ -613,9 +668,14 @@ function App() {
     if (!found) return;
     setWorkflowMode(found.mode);
     setSelectedExplanation(null);
-    if (found.mode === 'screen') setScreenResults(found.rows);
-    else if (found.mode === 'alanine') setAlanineResults(found.rows);
-    else setResults(found.rows);
+    if (found.mode === 'screen') {
+      setScreenResults(found.rows);
+      setScreenMatrix(found.matrixRows || found.rows);
+    } else if (found.mode === 'alanine') {
+      setAlanineResults(found.rows);
+    } else {
+      setResults(found.rows);
+    }
   };
 
   const highlightMutation = useCallback(
@@ -654,6 +714,7 @@ function App() {
           const match =
             results.find((r) => r.mutation === mutationStr) ||
             screenResults.find((r) => r.mutation === mutationStr) ||
+            screenMatrix.find((r) => r.mutation === mutationStr) ||
             alanineResults.find((r) => r.mutation === mutationStr);
           setSelectedExplanation({
             mutationStr,
@@ -666,7 +727,7 @@ function App() {
         setErrorMsg(`Explanation fetch failed: ${extractErrorMessage(e)}`);
       }
     },
-    [applyViewerStyle, pdbFile, chainsStr, results, screenResults, alanineResults]
+    [applyViewerStyle, pdbFile, chainsStr, results, screenResults, screenMatrix, alanineResults]
   );
 
   const focusContactPair = (mutChain, mutPos, partnerChain, partnerPos) => {
@@ -742,6 +803,7 @@ function App() {
         }
       } else {
         setScreenResults([]);
+        setScreenMatrix([]);
         const startRes = await axios.post(`${API_BASE}/optimize/screen/start`, {
           filename: pdbFile,
           chains: chainsStr,
@@ -766,8 +828,10 @@ function App() {
             });
             if (job.status === 'completed') {
               const rows = job.results || [];
+              const matrixRows = job.matrix_results || rows;
               setScreenResults(rows);
-              recordRun('Screen', chainsStr, rows);
+              setScreenMatrix(matrixRows);
+              recordRun('Screen', chainsStr, rows, { matrixRows });
               finished = true;
             } else if (job.status === 'error') {
               setErrorMsg(`Screening error: ${job.error || 'Background job failed'}`);
@@ -812,6 +876,87 @@ function App() {
     URL.revokeObjectURL(url);
   };
 
+  const handleExportFasta = () => {
+    const targetMut = selectedExplanation?.mutationStr || activeRows[0]?.mutation;
+    if (!targetMut || !structureMeta?.residues_by_chain) return;
+    const { ab } = parseChainGroups(chainsStr);
+    const parsedMuts = targetMut.split(',').map((m) => parseMutationToken(m)).filter(Boolean);
+    const mutMap = new Map();
+    for (const pm of parsedMuts) {
+      mutMap.set(`${pm.chain}:${pm.pos}`, pm.mutAa);
+    }
+
+    const blocks = [];
+    for (const cid of ab) {
+      const resList = structureMeta.residues_by_chain[cid] || [];
+      if (resList.length === 0) continue;
+      const seq = resList.map((r) => mutMap.get(`${cid}:${r.pos}`) || r.aa).join('');
+      const wrapped = seq.match(/.{1,60}/g)?.join('\n') || seq;
+      blocks.push(`>${pdbFile.replace(/\.pdb$/i, '')}_chain_${cid}|mut=${targetMut}\n${wrapped}`);
+    }
+    if (blocks.length === 0) return;
+
+    const blob = new Blob([`${blocks.join('\n')}\n`], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${pdbFile.replace(/\.pdb$/i, '')}_${targetMut.replace(/[^A-Za-z0-9_-]+/g, '_')}.fasta`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportPyml = () => {
+    const targetMut = selectedExplanation?.mutationStr || activeRows[0]?.mutation;
+    if (!targetMut) return;
+    const { ab, ag } = parseChainGroups(chainsStr);
+    const parsedMuts = targetMut.split(',').map((m) => parseMutationToken(m)).filter(Boolean);
+    const mutSel = parsedMuts.map((m) => `(chain ${m.chain} and resi ${m.pos})`).join(' or ');
+    if (!mutSel) return;
+
+    const lines = [
+      `# abCAN-DRUGS PyMOL inspection script for ${pdbFile} (${targetMut})`,
+      `load ${pdbFile}`,
+      'bg_color white',
+      'hide everything',
+      'show cartoon, all',
+      ...(ab.length > 0 ? [`color marine, chain ${ab.join('+')}`] : []),
+      ...(ag.length > 0 ? [`color tv_orange, chain ${ag.join('+')}`] : []),
+      `select mutant_site, ${mutSel}`,
+      'show sticks, mutant_site',
+      'color tv_green, mutant_site',
+      ...(ag.length > 0 ? [`distance partner_contacts, mutant_site, chain ${ag.join('+')}, 5.0`] : []),
+      'zoom mutant_site, 8',
+    ];
+    const blob = new Blob([`${lines.join('\n')}\n`], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${pdbFile.replace(/\.pdb$/i, '')}_${targetMut.replace(/[^A-Za-z0-9_-]+/g, '_')}.pml`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  useEffect(() => {
+    onResidueClickRef.current = (posKey) => {
+      if (!posKey) return;
+      const info = antibodyResidueOptions.all?.find((o) => o.key === posKey);
+      if (!info) return;
+      setSelectedExplanation(null);
+      if (workflowMode === 'multi') {
+        setMultiPositions((prev) => {
+          if (prev.includes(posKey)) return prev.filter((p) => p !== posKey);
+          if (prev.length >= MAX_COMBO_POS) return prev;
+          return [...prev, posKey];
+        });
+      } else {
+        setSinglePos(posKey);
+        if (workflowMode !== 'single') {
+          setWorkflowMode('single');
+        }
+      }
+    };
+  }, [antibodyResidueOptions, workflowMode]);
+
   const handleCopyMutation = (text) => {
     navigator.clipboard?.writeText(text);
     setCopiedMut(true);
@@ -820,19 +965,15 @@ function App() {
 
   const openPage = (nextPage, modeOverride = null) => {
     setErrorMsg(null);
-    const nextMode =
-      modeOverride ||
-      (nextPage === 'screening' ? 'screen' : nextPage === 'workbench' && workflowMode === 'screen' ? 'single' : workflowMode);
+    const nextMode = modeOverride || workflowMode;
     if (nextPage !== page || nextMode !== workflowMode) {
       setSelectedExplanation(null);
     }
-    setPage(nextPage);
+    setPage(nextPage === 'screening' ? 'workbench' : nextPage);
     if (modeOverride) {
       setWorkflowMode(modeOverride);
     } else if (nextPage === 'screening') {
       setWorkflowMode('screen');
-    } else if (nextPage === 'workbench' && workflowMode === 'screen') {
-      setWorkflowMode('single');
     }
   };
 
@@ -885,11 +1026,8 @@ function App() {
           <button className={`nav-tab ${page === 'overview' ? 'active' : ''}`} onClick={() => openPage('overview')}>
             Overview
           </button>
-          <button className={`nav-tab ${page === 'workbench' ? 'active' : ''}`} onClick={() => openPage('workbench', 'single')}>
+          <button className={`nav-tab ${page === 'workbench' ? 'active' : ''}`} onClick={() => openPage('workbench')}>
             Workbench
-          </button>
-          <button className={`nav-tab ${page === 'screening' ? 'active' : ''}`} onClick={() => openPage('screening', 'screen')}>
-            Interface Screen
           </button>
           <button className={`nav-tab ${page === 'model' ? 'active' : ''}`} onClick={() => openPage('model')}>
             Model
@@ -936,7 +1074,7 @@ function App() {
                 <button className="btn-primary" onClick={() => openPage('workbench', 'single')}>
                   Open Workbench <ArrowRight size={15} />
                 </button>
-                <button className="btn-secondary" onClick={() => openPage('screening', 'screen')}>
+                <button className="btn-secondary" onClick={() => openPage('workbench', 'screen')}>
                   <Search size={15} /> Run Interface Screen
                 </button>
               </div>
@@ -1179,9 +1317,9 @@ function App() {
               <ul className="docs-list">
                 <li><strong>Structure Selection:</strong> Pick any complex from the dropdown (344+ bundled PDBs) or upload/drop a custom <code>.pdb</code> file.</li>
                 <li><strong>Chain Assignment:</strong> Toggle each detected chain between <code>Ab</code> (Antibody), <code>Ag</code> (Antigen), or <code>Off</code>—interface residues update automatically.</li>
-                <li><strong>Residue Selection:</strong> Choose target sites from the populated Antibody residue list (interface residues within <code>5.0 Å</code> are labeled Interface).</li>
-                <li><strong>Alanine Scan:</strong> Mutates every interface residue to Alanine (or Glycine if WT is Ala) to rank energetic binding hotspots.</li>
-                <li><strong>Developability Checks:</strong> Flags introduced unpaired Cys, N-glycosylation (<code>N-X-S/T</code>), deamidation (<code>NG/NS/NT</code>), isomerization (<code>DG/DS</code>), and charge shifts.</li>
+                <li><strong>Residue Selection:</strong> Pick sites from the Antibody dropdown or click directly on any antibody residue in the 3D viewport.</li>
+                <li><strong>Alanine Scan &amp; Heatmap:</strong> Toggle between ranked tables, the 20-AA interface ΔΔG heatmap, and energetic hotspot bars, and export CSV, engineered FASTA, or PyMOL scripts.</li>
+                <li><strong>Developability Checks:</strong> Flags introduced unpaired Cys, N-glycosylation (<code>N-X-S/T</code>), deamidation (<code>NG/NS/NT</code>), isomerization (<code>DG/DS</code>), steric clashes/cavities (<code>ΔVol</code>), and charge shifts.</li>
               </ul>
             </section>
 
@@ -1385,7 +1523,7 @@ function App() {
                 </button>
                 <button
                   className={`segment-btn ${workflowMode === 'screen' ? 'active' : ''}`}
-                  onClick={() => openPage('screening', 'screen')}
+                  onClick={() => openPage('workbench', 'screen')}
                 >
                   Screen
                 </button>
@@ -1725,14 +1863,54 @@ function App() {
                     </button>
                   </div>
 
-                  <button
-                    className="mini-btn accent-btn"
-                    onClick={handleExportCsv}
-                    disabled={activeRows.length === 0}
-                    title="Download visible results as CSV"
-                  >
-                    <Download size={11} /> Export CSV
-                  </button>
+                  {(workflowMode === 'screen' || workflowMode === 'alanine') && activeRows.length > 0 && (
+                    <div className="toolbar-actions" style={{ marginRight: 'auto' }}>
+                      <button
+                        type="button"
+                        className={`mini-btn ${resultsView === 'table' ? 'active' : ''}`}
+                        onClick={() => setResultsView('table')}
+                        title="Ranked candidate table"
+                      >
+                        <Table size={11} /> Table
+                      </button>
+                      <button
+                        type="button"
+                        className={`mini-btn ${resultsView === 'visual' ? 'active' : ''}`}
+                        onClick={() => setResultsView('visual')}
+                        title={workflowMode === 'screen' ? 'Residue × 20-AA ΔΔG heatmap' : 'Interface hotspot chart'}
+                      >
+                        {workflowMode === 'screen' ? <LayoutGrid size={11} /> : <BarChart2 size={11} />}
+                        {workflowMode === 'screen' ? 'Heatmap' : 'Hotspots'}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="export-actions">
+                    <button
+                      className="mini-btn accent-btn"
+                      onClick={handleExportCsv}
+                      disabled={activeRows.length === 0}
+                      title="Download visible results as CSV"
+                    >
+                      <Download size={11} /> CSV
+                    </button>
+                    <button
+                      className="mini-btn"
+                      onClick={handleExportFasta}
+                      disabled={activeRows.length === 0}
+                      title="Export engineered antibody FASTA for selected or top candidate"
+                    >
+                      <FileText size={11} /> FASTA
+                    </button>
+                    <button
+                      className="mini-btn"
+                      onClick={handleExportPyml}
+                      disabled={activeRows.length === 0}
+                      title="Export PyMOL (.pml) script for selected or top candidate"
+                    >
+                      <Terminal size={11} /> PyMOL
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1743,8 +1921,104 @@ function App() {
                     <span>
                       {loading
                         ? 'Computing graph features and ΔΔG predictions...'
-                        : 'Select a target residue or run an interface scan to inspect candidates.'}
+                        : 'Select a target residue (or click the 3D antibody) and run an analysis.'}
                     </span>
+                  </div>
+                ) : resultsView === 'visual' && workflowMode === 'screen' && heatmapGrid ? (
+                  <div className="heatmap-wrap">
+                    <div className="heatmap-legend">
+                      <span>Stabilizing (&lt; -0.5)</span>
+                      <span className="heatmap-grad" />
+                      <span>Destabilizing (&gt; +1.0)</span>
+                    </div>
+                    <table className="heatmap-table">
+                      <thead>
+                        <tr>
+                          <th>Pos</th>
+                          {AA_ORDER.map((aa) => (
+                            <th key={aa}>{aa}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {heatmapGrid.map((row) => (
+                          <tr key={row.posKey}>
+                            <td className="heatmap-pos">{row.posKey}</td>
+                            {AA_ORDER.map((aa) => {
+                              if (aa === row.wt) {
+                                return (
+                                  <td key={aa} className="heatmap-wt" title={`${row.posKey} wild-type (${aa})`}>
+                                    ·
+                                  </td>
+                                );
+                              }
+                              const cell = row.cells[aa];
+                              if (!cell) {
+                                return <td key={aa} className="heatmap-empty" />;
+                              }
+                              const intensity = Math.min(0.85, Math.max(0.14, Math.abs(cell.ddg) / 2.2));
+                              const bg =
+                                cell.ddg < -0.2
+                                  ? `rgba(52, 199, 89, ${intensity})`
+                                  : cell.ddg > 0.2
+                                  ? `rgba(255, 59, 48, ${intensity})`
+                                  : 'rgba(148, 163, 184, 0.16)';
+                              const isSel = selectedExplanation?.mutationStr === cell.mutation;
+                              return (
+                                <td
+                                  key={aa}
+                                  className={`heatmap-cell ${isSel ? 'selected' : ''}`}
+                                  style={{ background: bg }}
+                                  onClick={() => highlightMutation(cell.mutation)}
+                                  title={`${cell.mutation}: ${cell.ddg > 0 ? '+' : ''}${cell.ddg.toFixed(2)} kcal/mol`}
+                                >
+                                  {cell.ddg > 0 ? `+${cell.ddg.toFixed(1)}` : cell.ddg.toFixed(1)}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : resultsView === 'visual' && workflowMode === 'alanine' ? (
+                  <div className="hotspot-chart">
+                    {activeRows.map((r) => {
+                      const pct = Math.min(100, Math.round((Math.abs(r.ddg) / maxAbsDdg) * 100));
+                      const isHotspot = r.ddg > 0.5;
+                      const isGain = r.ddg < -0.2;
+                      const isSel = selectedExplanation?.mutationStr === r.mutation;
+                      return (
+                        <button
+                          type="button"
+                          key={r.mutation}
+                          className={`hotspot-row ${isSel ? 'selected' : ''}`}
+                          onClick={() => highlightMutation(r.mutation)}
+                          title={`Click to inspect ${r.mutation} on 3D viewer`}
+                        >
+                          <span className="hotspot-mut mono">{r.position || r.mutation}</span>
+                          <span className="hotspot-track">
+                            <span
+                              className="hotspot-fill"
+                              style={{
+                                width: `${pct}%`,
+                                background: isGain
+                                  ? 'var(--apple-green-vivid)'
+                                  : isHotspot
+                                  ? 'var(--apple-red-vivid)'
+                                  : '#f59e0b',
+                              }}
+                            />
+                          </span>
+                          <span
+                            className="hotspot-val mono"
+                            style={{ color: isGain ? 'var(--apple-green)' : 'var(--apple-red)' }}
+                          >
+                            {r.ddg > 0 ? `+${r.ddg.toFixed(2)}` : r.ddg.toFixed(2)}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : (
                   <table className="data-table">
@@ -1835,7 +2109,7 @@ function App() {
                 <span className="mono">{pdbFile}</span>
                 <span style={{ color: 'var(--text-muted)' }}>·</span>
                 <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>
-                  Click row or ↑/↓ keys to inspect 3D contacts
+                  Click Ab residue in 3D to select · ↑/↓ keys to step results
                 </span>
               </div>
               {colorMode === 'chain' && (
