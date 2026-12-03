@@ -1,0 +1,316 @@
+row_index,pdb,partners,mutation,reason,detail
+0,1dqj,C_HL,C:D101A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+1,1dqj,C_HL,C:K96A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+2,1dqj,C_HL,C:K97A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+3,1dqj,C_HL,C:L75A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+4,1dqj,C_HL,C:N93A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+5,1dqj,C_HL,C:R21A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+6,1dqj,C_HL,C:S100A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+7,1dqj,C_HL,C:T89A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+8,1dqj,C_HL,C:W62A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+9,1dqj,C_HL,C:W63A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+10,1dqj,C_HL,C:Y20A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+11,1dqj,C_HL,DB32A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+12,1dqj,C_HL,"DB32A,KC97A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+13,1dqj,C_HL,DC101A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+14,1dqj,C_HL,H:D32A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+15,1dqj,C_HL,"H:D32A,C:K97A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+16,1dqj,C_HL,H:W98A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+17,1dqj,C_HL,"H:W98A,C:K97A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+18,1dqj,C_HL,"H:W98A,C:S100A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+19,1dqj,C_HL,"H:W98A,C:Y20A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+20,1dqj,C_HL,H:Y33A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+21,1dqj,C_HL,H:Y50A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+22,1dqj,C_HL,H:Y53A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+23,1dqj,C_HL,"H:Y53A,C:D101A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+24,1dqj,C_HL,"H:Y53A,C:L75A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+25,1dqj,C_HL,"H:Y53A,C:W62A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+26,1dqj,C_HL,"H:Y53A,C:W63A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+27,1dqj,C_HL,KC96A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+28,1dqj,C_HL,KC97A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+29,1dqj,C_HL,L:N31A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+30,1dqj,C_HL,L:N32A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+31,1dqj,C_HL,"L:N32A,C:K96A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+32,1dqj,C_HL,L:S91A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+33,1dqj,C_HL,"L:S91A,C:R21A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+34,1dqj,C_HL,"L:S91A,C:Y20A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+35,1dqj,C_HL,L:Y50A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+36,1dqj,C_HL,L:Y96A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+37,1dqj,C_HL,"L:Y96A,C:R21A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+38,1dqj,C_HL,"L:Y96A,C:S100A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+39,1dqj,C_HL,LC75A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+40,1dqj,C_HL,NA31A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+41,1dqj,C_HL,NA32A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+42,1dqj,C_HL,"NA32A,KC96A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+43,1dqj,C_HL,NC93A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+44,1dqj,C_HL,RC21A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+45,1dqj,C_HL,SA91A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+46,1dqj,C_HL,"SA91A,RC21A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+47,1dqj,C_HL,"SA91A,YC20A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+48,1dqj,C_HL,SC100A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+49,1dqj,C_HL,TC89A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+50,1dqj,C_HL,WB98A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+51,1dqj,C_HL,"WB98A,KC97A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+52,1dqj,C_HL,"WB98A,SC100A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+53,1dqj,C_HL,"WB98A,YC20A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+54,1dqj,C_HL,WC62A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+55,1dqj,C_HL,WC63A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+56,1dqj,C_HL,YA50A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+57,1dqj,C_HL,YA96A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+58,1dqj,C_HL,"YA96A,RC21A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+59,1dqj,C_HL,"YA96A,SC100A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+60,1dqj,C_HL,YB33A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+61,1dqj,C_HL,YB50A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+62,1dqj,C_HL,YB53A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+63,1dqj,C_HL,"YB53A,DC101A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+64,1dqj,C_HL,"YB53A,LC75A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+65,1dqj,C_HL,"YB53A,WC62A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+66,1dqj,C_HL,"YB53A,WC63A",chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+67,1dqj,C_HL,YC20A,chain_mismatch,"Requested chain(s) H, L not found (or have no standard residues) in PDB. Available chains: A, B, C"
+68,1h9d,A_B,GB60A,wt_residue_mismatch,Expected 'G' at pos 60 but found 'T' in structure.
+69,1h9d,A_B,LB93A,wt_residue_mismatch,Expected 'L' at pos 93 but found 'G' in structure.
+70,1h9d,A_B,NB94A,wt_residue_mismatch,Expected 'N' at pos 94 but found 'K' in structure.
+71,1h9d,A_B,QB66A,wt_residue_mismatch,Expected 'Q' at pos 66 but found 'L' in structure.
+72,1h9d,A_B,RB2A,wt_residue_mismatch,Expected 'R' at pos 2 but found 'P' in structure.
+73,1h9d,A_B,VB3A,wt_residue_mismatch,Expected 'V' at pos 3 but found 'R' in structure.
+162,1m9e,A_D,AD76H,wt_residue_mismatch,Expected 'A' at pos 76 but found 'E' in structure.
+163,1nmb,N_LH,DH57E,wt_residue_mismatch,Expected 'D' at pos 57 but found 'T' in structure.
+164,1nmb,N_LH,DH57N,wt_residue_mismatch,Expected 'D' at pos 57 but found 'T' in structure.
+168,1nmb,N_LH,YH103A,wt_residue_mismatch,Expected 'Y' at pos 103 but found 'W' in structure.
+169,1nmb,N_LH,YH105F,wt_residue_mismatch,Expected 'Y' at pos 105 but found 'Q' in structure.
+185,1y3b,E_I,SI41E,wt_residue_mismatch,Expected 'S' at pos 41 but found 'Q' in structure.
+186,1y3c,E_I,AI43R,wt_residue_mismatch,Expected 'A' at pos 43 but found 'K' in structure.
+187,1z7x,W_X,DW435A,exceeds_l_max,Chain length exceeds L_max (450)
+188,1z7x,W_X,EW206A,exceeds_l_max,Chain length exceeds L_max (450)
+189,1z7x,W_X,EW287A,exceeds_l_max,Chain length exceeds L_max (450)
+190,1z7x,W_X,EW344A,exceeds_l_max,Chain length exceeds L_max (450)
+191,1z7x,W_X,EW401A,exceeds_l_max,Chain length exceeds L_max (450)
+192,1z7x,W_X,IW459A,exceeds_l_max,Chain length exceeds L_max (450)
+193,1z7x,W_X,KW320A,exceeds_l_max,Chain length exceeds L_max (450)
+194,1z7x,W_X,"QW430A,VW432A",exceeds_l_max,Chain length exceeds L_max (450)
+195,1z7x,W_X,RW457A,exceeds_l_max,Chain length exceeds L_max (450)
+196,1z7x,W_X,SW289A,exceeds_l_max,Chain length exceeds L_max (450)
+197,1z7x,W_X,WW261A,exceeds_l_max,Chain length exceeds L_max (450)
+198,1z7x,W_X,WW263A,exceeds_l_max,Chain length exceeds L_max (450)
+199,1z7x,W_X,WW318A,exceeds_l_max,Chain length exceeds L_max (450)
+200,1z7x,W_X,WW375A,exceeds_l_max,Chain length exceeds L_max (450)
+201,1z7x,W_X,"WW438A,SW439A,EW440A",exceeds_l_max,Chain length exceeds L_max (450)
+202,1z7x,W_X,YW434A,exceeds_l_max,Chain length exceeds L_max (450)
+203,1z7x,W_X,"YW434A,DW435A",exceeds_l_max,Chain length exceeds L_max (450)
+204,1z7x,W_X,"YW434A,YW437A",exceeds_l_max,Chain length exceeds L_max (450)
+205,1z7x,W_X,YW434F,exceeds_l_max,Chain length exceeds L_max (450)
+206,1z7x,W_X,YW437A,exceeds_l_max,Chain length exceeds L_max (450)
+207,1z7x,W_X,YW437F,exceeds_l_max,Chain length exceeds L_max (450)
+210,2hrk,A_B,KA140A,wt_residue_mismatch,Expected 'K' at pos 140 but found 'V' in structure.
+211,2hrk,A_B,TA108V,wt_residue_mismatch,Expected 'T' at pos 108 but found 'N' in structure.
+212,2hrk,A_B,TB55V,wt_residue_mismatch,Expected 'T' at pos 55 but found 'D' in structure.
+236,2pcc,A_B,AB86G,wt_residue_mismatch,Expected 'A' at pos 86 but found 'K' in structure.
+237,2pcc,A_B,"AB86G,DA34A",wt_residue_mismatch,Expected 'A' at pos 86 but found 'K' in structure.
+238,2pcc,A_B,"AB86G,VA197A",wt_residue_mismatch,Expected 'A' at pos 86 but found 'K' in structure.
+241,2pcc,A_B,KB77A,wt_residue_mismatch,Expected 'K' at pos 77 but found 'G' in structure.
+242,2pcc,A_B,"KB77A,EA290A",wt_residue_mismatch,Expected 'K' at pos 77 but found 'G' in structure.
+243,2pcc,A_B,"KB77A,VA197A",wt_residue_mismatch,Expected 'K' at pos 77 but found 'G' in structure.
+244,2pcc,A_B,KB92A,wt_residue_mismatch,Expected 'K' at pos 92 but found 'N' in structure.
+245,2pcc,A_B,"KB92A,DA34A",wt_residue_mismatch,Expected 'K' at pos 92 but found 'N' in structure.
+246,2pcc,A_B,"KB92A,VA197A",wt_residue_mismatch,Expected 'K' at pos 92 but found 'N' in structure.
+248,2qj9,AB_C,"AC43T,MC47L,KC48G,YC49L",wt_residue_mismatch,Expected 'A' at pos 43 but found 'H' in structure.
+249,2qj9,AB_C,"AC43T,MC47L,KC48G,YC49L,GC11H,DC15E,AC30T,IC31M",wt_residue_mismatch,Expected 'A' at pos 43 but found 'H' in structure.
+250,2qj9,AB_C,"RC57K,TC59S,IC61K,PC62A,HC63Q,QC64L,SC67T",wt_residue_mismatch,Expected 'R' at pos 57 but found 'G' in structure.
+252,2rex,A_B,YB97F,wt_residue_mismatch,Expected 'Y' at pos 97 but found 'P' in structure.
+253,2sic,E_I,MI67A,wt_residue_mismatch,Expected 'M' at pos 67 but found 'E' in structure.
+254,2sic,E_I,MI67D,wt_residue_mismatch,Expected 'M' at pos 67 but found 'E' in structure.
+255,2sic,E_I,MI67E,wt_residue_mismatch,Expected 'M' at pos 67 but found 'E' in structure.
+256,2sic,E_I,MI67G,wt_residue_mismatch,Expected 'M' at pos 67 but found 'E' in structure.
+257,2sic,E_I,MI67H,wt_residue_mismatch,Expected 'M' at pos 67 but found 'E' in structure.
+258,2sic,E_I,MI67I,wt_residue_mismatch,Expected 'M' at pos 67 but found 'E' in structure.
+259,2sic,E_I,MI67K,wt_residue_mismatch,Expected 'M' at pos 67 but found 'E' in structure.
+260,2sic,E_I,MI67L,wt_residue_mismatch,Expected 'M' at pos 67 but found 'E' in structure.
+261,2sic,E_I,MI67R,wt_residue_mismatch,Expected 'M' at pos 67 but found 'E' in structure.
+262,2sic,E_I,MI67V,wt_residue_mismatch,Expected 'M' at pos 67 but found 'E' in structure.
+264,3bt1,A_U,AU223S,wt_residue_mismatch,Expected 'A' at pos 223 but found 'L' in structure.
+265,3bt1,A_U,AU240S,wt_residue_mismatch,Expected 'A' at pos 240 but found 'G' in structure.
+267,3bt1,A_U,AU248S,wt_residue_mismatch,Expected 'A' at pos 248 but found 'Q' in structure.
+268,3bt1,A_U,AU253S,wt_residue_mismatch,Expected 'A' at pos 253 but found 'G' in structure.
+269,3bt1,A_U,DU100A,wt_residue_mismatch,Expected 'D' at pos 100 but found 'S' in structure.
+271,3bt1,A_U,DU122A,wt_residue_mismatch,Expected 'D' at pos 122 but found 'C' in structure.
+272,3bt1,A_U,DU138A,wt_residue_mismatch,Expected 'D' at pos 138 but found 'P' in structure.
+273,3bt1,A_U,DU139A,wt_residue_mismatch,Expected 'D' at pos 139 but found 'K' in structure.
+274,3bt1,A_U,DU161A,wt_residue_mismatch,Expected 'D' at pos 161 but found 'N' in structure.
+275,3bt1,A_U,DU212A,wt_residue_mismatch,Expected 'D' at pos 212 but found 'L' in structure.
+277,3bt1,A_U,DU252A,wt_residue_mismatch,Expected 'D' at pos 252 but found 'L' in structure.
+278,3bt1,A_U,DU260A,wt_residue_mismatch,Expected 'D' at pos 260 but found 'H' in structure.
+279,3bt1,A_U,DU273A,wt_residue_mismatch,Expected 'D' at pos 273 but found 'H' in structure.
+281,3bt1,A_U,EU104A,wt_residue_mismatch,Expected 'E' at pos 104 but found 'S' in structure.
+282,3bt1,A_U,EU117A,wt_residue_mismatch,Expected 'E' at pos 117 but found 'S' in structure.
+283,3bt1,A_U,EU118A,wt_residue_mismatch,Expected 'E' at pos 118 but found 'P' in structure.
+284,3bt1,A_U,EU130A,wt_residue_mismatch,Expected 'E' at pos 130 but found 'I' in structure.
+286,3bt1,A_U,EU133A,wt_residue_mismatch,Expected 'E' at pos 133 but found 'G' in structure.
+289,3bt1,A_U,EU176A,wt_residue_mismatch,Expected 'E' at pos 176 but found 'C' in structure.
+290,3bt1,A_U,EU181A,wt_residue_mismatch,Expected 'E' at pos 181 but found 'I' in structure.
+292,3bt1,A_U,EU206A,wt_residue_mismatch,Expected 'E' at pos 206 but found 'S' in structure.
+293,3bt1,A_U,EU207A,wt_residue_mismatch,Expected 'E' at pos 207 but found 'S' in structure.
+294,3bt1,A_U,EU228A,wt_residue_mismatch,Expected 'E' at pos 228 but found 'T' in structure.
+303,3bt1,A_U,EU92A,wt_residue_mismatch,Expected 'E' at pos 92 but found 'Y' in structure.
+304,3bt1,A_U,FU157A,wt_residue_mismatch,Expected 'F' at pos 157 but found 'N' in structure.
+305,3bt1,A_U,FU163A,wt_residue_mismatch,Expected 'F' at pos 163 but found 'D' in structure.
+307,3bt1,A_U,FU209A,wt_residue_mismatch,Expected 'F' at pos 209 but found 'E' in structure.
+308,3bt1,A_U,FU254A,wt_residue_mismatch,Expected 'F' at pos 254 but found 'D' in structure.
+310,3bt1,A_U,GU131A,wt_residue_mismatch,Expected 'G' at pos 131 but found 'Q' in structure.
+311,3bt1,A_U,GU134A,wt_residue_mismatch,Expected 'G' at pos 134 but found 'E' in structure.
+312,3bt1,A_U,GU144A,wt_residue_mismatch,Expected 'G' at pos 144 but found 'L' in structure.
+314,3bt1,A_U,GU150A,wt_residue_mismatch,Expected 'G' at pos 150 but found 'L' in structure.
+315,3bt1,A_U,GU156A,wt_residue_mismatch,Expected 'G' at pos 156 but found 'S' in structure.
+316,3bt1,A_U,GU177A,wt_residue_mismatch,Expected 'G' at pos 177 but found 'N' in structure.
+317,3bt1,A_U,GU189A,wt_residue_mismatch,Expected 'G' at pos 189 but found 'Q' in structure.
+318,3bt1,A_U,GU197A,wt_residue_mismatch,Expected 'G' at pos 197 but found 'C' in structure.
+319,3bt1,A_U,GU202A,wt_residue_mismatch,Expected 'G' at pos 202 but found 'T' in structure.
+321,3bt1,A_U,GU215A,wt_residue_mismatch,Expected 'G' at pos 215 but found 'C' in structure.
+322,3bt1,A_U,GU225A,wt_residue_mismatch,Expected 'G' at pos 225 but found 'A' in structure.
+323,3bt1,A_U,GU238A,wt_residue_mismatch,Expected 'G' at pos 238 but found 'V' in structure.
+324,3bt1,A_U,GU251A,wt_residue_mismatch,Expected 'G' at pos 251 but found 'H' in structure.
+325,3bt1,A_U,GU268A,wt_residue_mismatch,Expected 'G' at pos 268 but found 'K' in structure.
+331,3bt1,A_U,GU97A,wt_residue_mismatch,Expected 'G' at pos 97 but found 'S' in structure.
+332,3bt1,A_U,HU108A,wt_residue_mismatch,Expected 'H' at pos 108 but found 'G' in structure.
+333,3bt1,A_U,HU126A,wt_residue_mismatch,Expected 'H' at pos 126 but found 'V' in structure.
+334,3bt1,A_U,HU141A,wt_residue_mismatch,Expected 'H' at pos 141 but found 'D' in structure.
+335,3bt1,A_U,HU158A,wt_residue_mismatch,Expected 'H' at pos 158 but found 'G' in structure.
+336,3bt1,A_U,HU164A,wt_residue_mismatch,Expected 'H' at pos 164 but found 'T' in structure.
+337,3bt1,A_U,HU201A,wt_residue_mismatch,Expected 'H' at pos 201 but found 'S' in structure.
+338,3bt1,A_U,HU227A,wt_residue_mismatch,Expected 'H' at pos 227 but found 'G' in structure.
+339,3bt1,A_U,HU247A,wt_residue_mismatch,Expected 'H' at pos 247 but found 'C' in structure.
+341,3bt1,A_U,HU258A,wt_residue_mismatch,Expected 'H' at pos 258 but found 'M' in structure.
+342,3bt1,A_U,HU271A,wt_residue_mismatch,Expected 'H' at pos 271 but found 'C' in structure.
+344,3bt1,A_U,IU128A,wt_residue_mismatch,Expected 'I' at pos 128 but found 'H' in structure.
+345,3bt1,A_U,IU179A,wt_residue_mismatch,Expected 'I' at pos 179 but found 'G' in structure.
+346,3bt1,A_U,IU211A,wt_residue_mismatch,Expected 'I' at pos 211 but found 'F' in structure.
+347,3bt1,A_U,IU259A,wt_residue_mismatch,Expected 'I' at pos 259 but found 'N' in structure.
+350,3bt1,A_U,IU94A,wt_residue_mismatch,Expected 'I' at pos 94 but found 'E' in structure.
+351,3bt1,A_U,KU137A,wt_residue_mismatch,Expected 'K' at pos 137 but found 'R' in structure.
+352,3bt1,A_U,KU167A,wt_residue_mismatch,Expected 'K' at pos 167 but found 'F' in structure.
+353,3bt1,A_U,KU173A,wt_residue_mismatch,Expected 'K' at pos 173 but found 'T' in structure.
+354,3bt1,A_U,KU196A,wt_residue_mismatch,Expected 'K' at pos 196 but found 'S' in structure.
+355,3bt1,A_U,KU230A,wt_residue_mismatch,Expected 'K' at pos 230 but found 'E' in structure.
+356,3bt1,A_U,KU266A,wt_residue_mismatch,Expected 'K' at pos 266 but found 'C' in structure.
+361,3bt1,A_U,LU111A,wt_residue_mismatch,Expected 'L' at pos 111 but found 'Q' in structure.
+362,3bt1,A_U,LU121A,wt_residue_mismatch,Expected 'L' at pos 121 but found 'Q' in structure.
+363,3bt1,A_U,LU142A,wt_residue_mismatch,Expected 'L' at pos 142 but found 'R' in structure.
+364,3bt1,A_U,LU148A,wt_residue_mismatch,Expected 'L' at pos 148 but found 'G' in structure.
+365,3bt1,A_U,LU166A,wt_residue_mismatch,Expected 'L' at pos 166 but found 'H' in structure.
+366,3bt1,A_U,LU180A,wt_residue_mismatch,Expected 'L' at pos 180 but found 'P' in structure.
+368,3bt1,A_U,LU185A,wt_residue_mismatch,Expected 'L' at pos 185 but found 'E' in structure.
+371,3bt1,A_U,LU210A,wt_residue_mismatch,Expected 'L' at pos 210 but found 'T' in structure.
+372,3bt1,A_U,LU221A,wt_residue_mismatch,Expected 'L' at pos 221 but found 'Q' in structure.
+374,3bt1,A_U,LU250A,wt_residue_mismatch,Expected 'L' at pos 250 but found 'A' in structure.
+383,3bt1,A_U,LU91A,wt_residue_mismatch,Expected 'L' at pos 91 but found 'R' in structure.
+384,3bt1,A_U,MU101A,wt_residue_mismatch,Expected 'M' at pos 101 but found 'S' in structure.
+385,3bt1,A_U,MU217A,wt_residue_mismatch,Expected 'M' at pos 217 but found 'G' in structure.
+386,3bt1,A_U,MU235A,wt_residue_mismatch,Expected 'M' at pos 235 but found 'S' in structure.
+387,3bt1,A_U,MU244A,wt_residue_mismatch,Expected 'M' at pos 244 but found 'A' in structure.
+388,3bt1,A_U,MU256A,wt_residue_mismatch,Expected 'M' at pos 256 but found 'F' in structure.
+390,3bt1,A_U,NU155A,wt_residue_mismatch,Expected 'N' at pos 155 but found 'G' in structure.
+391,3bt1,A_U,NU159A,wt_residue_mismatch,Expected 'N' at pos 159 but found 'F' in structure.
+392,3bt1,A_U,NU160Q,wt_residue_mismatch,Expected 'N' at pos 160 but found 'H' in structure.
+393,3bt1,A_U,NU170Q,wt_residue_mismatch,Expected 'N' at pos 170 but found 'C' in structure.
+394,3bt1,A_U,NU184A,wt_residue_mismatch,Expected 'N' at pos 184 but found 'L' in structure.
+395,3bt1,A_U,NU188A,wt_residue_mismatch,Expected 'N' at pos 188 but found 'P' in structure.
+396,3bt1,A_U,NU198Q,wt_residue_mismatch,Expected 'N' at pos 198 but found 'K' in structure.
+397,3bt1,A_U,NU218A,wt_residue_mismatch,Expected 'N' at pos 218 but found 'P' in structure.
+398,3bt1,A_U,NU231A,wt_residue_mismatch,Expected 'N' at pos 231 but found 'P' in structure.
+399,3bt1,A_U,NU257A,wt_residue_mismatch,Expected 'N' at pos 257 but found 'S' in structure.
+403,3bt1,A_U,PU116A,wt_residue_mismatch,Expected 'P' at pos 116 but found 'R' in structure.
+404,3bt1,A_U,PU136A,wt_residue_mismatch,Expected 'P' at pos 136 but found 'G' in structure.
+405,3bt1,A_U,PU149A,wt_residue_mismatch,Expected 'P' at pos 149 but found 'Y' in structure.
+406,3bt1,A_U,PU152A,wt_residue_mismatch,Expected 'P' at pos 152 but found 'G' in structure.
+407,3bt1,A_U,PU178A,wt_residue_mismatch,Expected 'P' at pos 178 but found 'E' in structure.
+408,3bt1,A_U,PU186A,wt_residue_mismatch,Expected 'P' at pos 186 but found 'N' in structure.
+409,3bt1,A_U,PU216A,wt_residue_mismatch,Expected 'P' at pos 216 but found 'R' in structure.
+410,3bt1,A_U,PU229A,wt_residue_mismatch,Expected 'P' at pos 229 but found 'H' in structure.
+411,3bt1,A_U,PU272A,wt_residue_mismatch,Expected 'P' at pos 272 but found 'N' in structure.
+412,3bt1,A_U,QU109A,wt_residue_mismatch,Expected 'Q' at pos 109 but found 'R' in structure.
+413,3bt1,A_U,QU112A,wt_residue_mismatch,Expected 'Q' at pos 112 but found 'S' in structure.
+414,3bt1,A_U,QU119A,wt_residue_mismatch,Expected 'Q' at pos 119 but found 'E' in structure.
+415,3bt1,A_U,QU129A,wt_residue_mismatch,Expected 'Q' at pos 129 but found 'W' in structure.
+416,3bt1,A_U,QU187A,wt_residue_mismatch,Expected 'Q' at pos 187 but found 'L' in structure.
+417,3bt1,A_U,QU191A,wt_residue_mismatch,Expected 'Q' at pos 191 but found 'G' in structure.
+418,3bt1,A_U,QU219A,wt_residue_mismatch,Expected 'Q' at pos 219 but found 'M' in structure.
+420,3bt1,A_U,QU232A,wt_residue_mismatch,Expected 'Q' at pos 232 but found 'K' in structure.
+421,3bt1,A_U,QU246A,wt_residue_mismatch,Expected 'Q' at pos 246 but found 'M' in structure.
+424,3bt1,A_U,RU105A,wt_residue_mismatch,Expected 'R' at pos 105 but found 'C' in structure.
+426,3bt1,A_U,RU114A,wt_residue_mismatch,Expected 'R' at pos 114 but found 'Q' in structure.
+427,3bt1,A_U,RU135A,wt_residue_mismatch,Expected 'R' at pos 135 but found 'E' in structure.
+429,3bt1,A_U,RU140A,wt_residue_mismatch,Expected 'R' at pos 140 but found 'D' in structure.
+430,3bt1,A_U,RU143A,wt_residue_mismatch,Expected 'R' at pos 143 but found 'H' in structure.
+431,3bt1,A_U,RU190A,wt_residue_mismatch,Expected 'R' at pos 190 but found 'N' in structure.
+432,3bt1,A_U,RU214A,wt_residue_mismatch,Expected 'R' at pos 214 but found 'D' in structure.
+433,3bt1,A_U,RU237A,wt_residue_mismatch,Expected 'R' at pos 237 but found 'M' in structure.
+439,3bt1,A_U,RU87A,wt_residue_mismatch,Expected 'R' at pos 87 but found 'Y' in structure.
+441,3bt1,A_U,SU102A,wt_residue_mismatch,Expected 'S' at pos 102 but found 'D' in structure.
+442,3bt1,A_U,SU110A,wt_residue_mismatch,Expected 'S' at pos 110 but found 'H' in structure.
+443,3bt1,A_U,SU115A,wt_residue_mismatch,Expected 'S' at pos 115 but found 'C' in structure.
+444,3bt1,A_U,SU154A,wt_residue_mismatch,Expected 'S' at pos 154 but found 'P' in structure.
+445,3bt1,A_U,SU194A,wt_residue_mismatch,Expected 'S' at pos 194 but found 'C' in structure.
+446,3bt1,A_U,SU199A,wt_residue_mismatch,Expected 'S' at pos 199 but found 'G' in structure.
+447,3bt1,A_U,SU204A,wt_residue_mismatch,Expected 'S' at pos 204 but found 'G' in structure.
+448,3bt1,A_U,SU205A,wt_residue_mismatch,Expected 'S' at pos 205 but found 'C' in structure.
+449,3bt1,A_U,SU233A,wt_residue_mismatch,Expected 'S' at pos 233 but found 'N' in structure.
+450,3bt1,A_U,SU243A,wt_residue_mismatch,Expected 'S' at pos 243 but found 'T' in structure.
+451,3bt1,A_U,SU255A,wt_residue_mismatch,Expected 'S' at pos 255 but found 'A' in structure.
+452,3bt1,A_U,SU262A,wt_residue_mismatch,Expected 'S' at pos 262 but found 'D' in structure.
+453,3bt1,A_U,SU267A,wt_residue_mismatch,Expected 'S' at pos 267 but found 'T' in structure.
+459,3bt1,A_U,SU86A,wt_residue_mismatch,Expected 'S' at pos 86 but found 'T' in structure.
+461,3bt1,A_U,SU95A,wt_residue_mismatch,Expected 'S' at pos 95 but found 'C' in structure.
+462,3bt1,A_U,SU98A,wt_residue_mismatch,Expected 'S' at pos 98 but found 'C' in structure.
+463,3bt1,A_U,SU99A,wt_residue_mismatch,Expected 'S' at pos 99 but found 'G' in structure.
+464,3bt1,A_U,TU125A,wt_residue_mismatch,Expected 'T' at pos 125 but found 'V' in structure.
+465,3bt1,A_U,TU162A,wt_residue_mismatch,Expected 'T' at pos 162 but found 'N' in structure.
+466,3bt1,A_U,TU171A,wt_residue_mismatch,Expected 'T' at pos 171 but found 'C' in structure.
+467,3bt1,A_U,TU172A,wt_residue_mismatch,Expected 'T' at pos 172 but found 'N' in structure.
+468,3bt1,A_U,TU200A,wt_residue_mismatch,Expected 'T' at pos 200 but found 'N' in structure.
+469,3bt1,A_U,TU208A,wt_residue_mismatch,Expected 'T' at pos 208 but found 'E' in structure.
+470,3bt1,A_U,TU224A,wt_residue_mismatch,Expected 'T' at pos 224 but found 'V' in structure.
+472,3bt1,A_U,TU241A,wt_residue_mismatch,Expected 'T' at pos 241 but found 'C' in structure.
+473,3bt1,A_U,TU265A,wt_residue_mismatch,Expected 'T' at pos 265 but found 'C' in structure.
+484,3bt1,A_U,VU123A,wt_residue_mismatch,Expected 'V' at pos 123 but found 'L' in structure.
+485,3bt1,A_U,VU124A,wt_residue_mismatch,Expected 'V' at pos 124 but found 'D' in structure.
+487,3bt1,A_U,VU222A,wt_residue_mismatch,Expected 'V' at pos 222 but found 'C' in structure.
+488,3bt1,A_U,VU236A,wt_residue_mismatch,Expected 'V' at pos 236 but found 'Y' in structure.
+489,3bt1,A_U,VU261A,wt_residue_mismatch,Expected 'V' at pos 261 but found 'I' in structure.
+495,3bt1,A_U,WU127A,wt_residue_mismatch,Expected 'W' at pos 127 but found 'T' in structure.
+497,3bt1,A_U,YU147A,wt_residue_mismatch,Expected 'Y' at pos 147 but found 'C' in structure.
+498,3bt1,A_U,YU193A,wt_residue_mismatch,Expected 'Y' at pos 193 but found 'Q' in structure.
+499,3bt1,A_U,YU234A,wt_residue_mismatch,Expected 'Y' at pos 234 but found 'Q' in structure.
+501,3bt1,A_U,YU85A,wt_residue_mismatch,Expected 'Y' at pos 85 but found 'V' in structure.
+502,3bt1,A_U,YU90A,wt_residue_mismatch,Expected 'Y' at pos 90 but found 'S' in structure.
+504,3idx,HL_G,"CG27I,CG242Q",wt_residue_mismatch,Expected 'C' at pos 242 but found 'V' in structure.
+505,3idx,HL_G,"CG27I,CG242Q,MG247A",wt_residue_mismatch,Expected 'C' at pos 242 but found 'V' in structure.
+506,3idx,HL_G,"KG85C,EG121C,CG27I,CG242Q",wt_residue_mismatch,Expected 'K' at pos 85 but found 'V' in structure.
+507,3idx,HL_G,"KG85C,EG121C,WG13M,MG247A,CG14W,CG129V,CG27I,CG242Q",wt_residue_mismatch,Expected 'K' at pos 85 but found 'V' in structure.
+508,3idx,HL_G,"KG85C,EG122C,WG13M,MG247A,CG14W,CG129V,CG27I,CG242Q",wt_residue_mismatch,Expected 'K' at pos 85 but found 'V' in structure.
+509,3idx,HL_G,"TG41C,GG245C,MG247A",wt_residue_mismatch,Expected 'G' at pos 245 but found 'V' in structure.
+510,3idx,HL_G,"TG41C,GG245C,WG13M,MG247A,CG14W,CG129V,CG27I,CG242Q",wt_residue_mismatch,Expected 'G' at pos 245 but found 'V' in structure.
+511,3idx,HL_G,"WG13M,MG247A,CG14W,CG129V",wt_residue_mismatch,Expected 'M' at pos 247 but found 'C' in structure.
+512,3idx,HL_G,"WG13M,MG247A,CG14W,CG129V,CG27I,CG242Q",wt_residue_mismatch,Expected 'M' at pos 247 but found 'C' in structure.
+513,3idx,HL_G,"WG13M,MG247A,CG14W,CG129V,KG85C,EG121C",wt_residue_mismatch,Expected 'M' at pos 247 but found 'C' in structure.
+514,3idx,HL_G,"WG13M,SG111T,WG200S,MG247A,CG14W,CG129V,CG27I,CG242Q",wt_residue_mismatch,Expected 'S' at pos 111 but found 'L' in structure.
+515,3n0p,A_B,AA17H,wt_residue_mismatch,Expected 'A' at pos 17 but found 'D' in structure.
+518,3w2d,A_HL,KA67N,wt_residue_mismatch,Expected 'K' at pos 67 but found 'S' in structure.
+519,3w2d,A_HL,KA67R,wt_residue_mismatch,Expected 'K' at pos 67 but found 'S' in structure.
+520,3w2d,A_HL,YA45F,wt_residue_mismatch,Expected 'Y' at pos 45 but found 'T' in structure.
+521,3w2d,A_HL,YA45L,wt_residue_mismatch,Expected 'Y' at pos 45 but found 'T' in structure.
+522,4ekd,A_B,CA147R,wt_residue_mismatch,Expected 'C' at pos 147 but found 'R' in structure.
+523,4gu0,A_E,"LE20A,TE22A,RE26A",exceeds_l_max,Chain length exceeds L_max (450)
+538,4myw,A_B,IB48A,wt_residue_mismatch,Expected 'I' at pos 48 but found 'V' in structure.
+539,4myw,A_B,"TB31A,QB32A,EB93A,NB101A",wt_residue_mismatch,Expected 'E' at pos 93 but found 'Y' in structure.
+548,5f4e,A_B,DA51A,wt_residue_mismatch,Expected 'D' at pos 51 but found 'K' in structure.
+549,5f4e,A_B,EA50A,wt_residue_mismatch,Expected 'E' at pos 50 but found 'H' in structure.
+550,5f4e,A_B,EA50K,wt_residue_mismatch,Expected 'E' at pos 50 but found 'H' in structure.
+551,5f4e,A_B,EB26A,wt_residue_mismatch,Expected 'E' at pos 26 but found 'I' in structure.
+552,5f4e,A_B,EB26K,wt_residue_mismatch,Expected 'E' at pos 26 but found 'I' in structure.
+553,5f4e,A_B,HA136A,wt_residue_mismatch,Expected 'H' at pos 136 but found 'P' in structure.
+554,5f4e,A_B,KB139A,wt_residue_mismatch,Expected 'K' at pos 139 but found 'W' in structure.
+555,5f4e,A_B,KB139E,wt_residue_mismatch,Expected 'K' at pos 139 but found 'W' in structure.
+556,5f4e,A_B,LB62A,wt_residue_mismatch,Expected 'L' at pos 62 but found 'W' in structure.
+557,5f4e,A_B,QA109A,wt_residue_mismatch,Expected 'Q' at pos 109 but found 'K' in structure.
+558,5f4e,A_B,RA139A,wt_residue_mismatch,Expected 'R' at pos 139 but found 'C' in structure.
+559,5f4e,A_B,RA139E,wt_residue_mismatch,Expected 'R' at pos 139 but found 'C' in structure.
+560,5f4e,A_B,WB43A,wt_residue_mismatch,Expected 'W' at pos 43 but found 'L' in structure.

@@ -550,11 +550,12 @@ class Decoder(nn.Module):
         h_ori = self.attention(h_ori, hoS, mask.reshape(B,-1), L.reshape(B,-1), self.W_seq)     # h_ori [B, C*N', hidden_size]
         h_mut = self.attention(h_mut, hmS, mask.reshape(B,-1), L.reshape(B,-1), self.W_seq)     
         
-        # predicting
+        # predicting (antisymmetrized readout: ddG(WT->Mut) = -ddG(Mut->WT) and ddG(WT->WT) = 0)
         feat_wm = torch.cat([h_ori, h_mut], dim=-1).to(X.device)  # [B, C*N', hidden_size*2]
         feat_mw = torch.cat([h_mut, h_ori], dim=-1).to(X.device)
         feat_diff = self.mlp(feat_wm) - self.mlp(feat_mw)   #  [B, C*N', hidden_size]
-        per_residue_ddg = self.project(feat_diff).squeeze(-1)*mask.reshape(B,-1)    # [B,C*N']
+        proj_odd = 0.5 * (self.project(feat_diff) - self.project(-feat_diff))
+        per_residue_ddg = proj_odd.squeeze(-1) * mask.reshape(B,-1)    # [B,C*N']
         ddg_pre = per_residue_ddg.sum(dim=1)    # [B]
 
         if ddg_true is None:

@@ -1,3 +1,4 @@
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 import argparse
 import itertools
@@ -5,7 +6,9 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import shutil
+import tempfile
 import threading
 from typing import List, Optional
 import uuid
@@ -33,12 +36,28 @@ from scripts.process_input import Proteins, parse_chains_info, parse_single_muta
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("abcan.server")
 
-UPLOAD_DIR = Path("uploads").resolve()
-DATA_DIR = Path("data").resolve()
+UPLOAD_DIR = Path(os.environ.get("ABCAN_UPLOAD_DIR", "uploads")).resolve()
+DATA_DIR = Path(os.environ.get("ABCAN_DATA_DIR", "data")).resolve()
 PDB_LIBRARY_DIR = (DATA_DIR / "pdbs").resolve()
 DEFAULT_PDB_SRC = PDB_LIBRARY_DIR / "1a22.pdb"
 CKPT_PATH = Path(os.environ.get("ABCAN_CKPT", "ckpt/pre-trained_model.pt"))
 FEATURED_PDBS = {"1a22.pdb", "2b2x.pdb", "1ahw.pdb", "1bj1.pdb", "1cz8.pdb"}
+
+API_HOST = os.environ.get("ABCAN_HOST", "127.0.0.1")
+API_PORT = int(os.environ.get("ABCAN_PORT", "8000"))
+MAX_UPLOAD_BYTES = int(float(os.environ.get("ABCAN_MAX_UPLOAD_MB", "20")) * 1024 * 1024)
+MAX_CACHE_STRUCTURES = int(os.environ.get("ABCAN_CACHE_MAX_STRUCTURES", "32"))
+MAX_SCREEN_JOBS = int(os.environ.get("ABCAN_MAX_SCREEN_JOBS", "50"))
+ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.environ.get(
+        "ABCAN_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173",
+    ).split(",")
+    if o.strip()
+]
+
+_SAFE_PDB_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.pdb$", re.IGNORECASE)
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -48,29 +67,49 @@ TRAINING_METADATA: dict = {}
 MODEL_LOCK = threading.Lock()
 PDB_PRESETS: dict[str, str] = {}
 
-# Cache parsed Proteins objects keyed by (safe_filename, chains)
-PROTEINS_OBJ_CACHE: dict[tuple[str, str], Proteins] = {}
+# Bounded LRU cache of parsed Proteins objects keyed by (safe_filename, chains)
+PROTEINS_OBJ_CACHE: OrderedDict[tuple[str, str], Proteins] = OrderedDict()
 LAST_CHAINS_BY_FILE: dict[str, str] = {}
 CACHE_LOCK = threading.Lock()
 
 # Background screening job registry
-SCREEN_JOBS: dict[str, dict] = {}
+SCREEN_JOBS: OrderedDict[str, dict] = OrderedDict()
 SCREEN_JOBS_LOCK = threading.Lock()
 
 
 def sanitize_pdb_filename(filename: str) -> str:
     """Validate and return a safe PDB basename confined to UPLOAD_DIR."""
-    if not filename or filename in {".", ".."}:
+    if not filename or filename in {".", ".."} or "\x00" in filename:
         raise HTTPException(status_code=400, detail="Invalid filename.")
     name = Path(filename).name
     if name != filename or "/" in filename or "\\" in filename:
         raise HTTPException(status_code=400, detail="Filename must not contain path separators.")
-    if not name.lower().endswith(".pdb"):
-        raise HTTPException(status_code=400, detail="Only .pdb files are supported.")
+    if not _SAFE_PDB_NAME_RE.match(name):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid PDB filename. Use alphanumeric characters, '.', '_', or '-' ending in .pdb.",
+        )
     resolved = (UPLOAD_DIR / name).resolve()
     if resolved.parent != UPLOAD_DIR:
         raise HTTPException(status_code=400, detail="Invalid file path.")
     return name
+
+
+def validate_pdb_bytes(raw_bytes: bytes) -> None:
+    """Ensure uploaded content is readable text containing PDB ATOM/HETATM records."""
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded PDB file is empty.")
+    try:
+        text = raw_bytes.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        try:
+            text = raw_bytes.decode("latin-1")
+        except UnicodeDecodeError:
+            raise HTTPException(status_code=400, detail="Uploaded file is not valid text.")
+    if "\x00" in text:
+        raise HTTPException(status_code=400, detail="Binary content is not allowed in .pdb uploads.")
+    if not any(line.startswith(("ATOM  ", "HETATM")) for line in text.splitlines()):
+        raise HTTPException(status_code=400, detail="Uploaded file does not contain any PDB ATOM/HETATM records.")
 
 
 def load_model():
@@ -149,12 +188,16 @@ def get_or_parse_protein(filename: str, chains: Optional[str] = None) -> tuple[s
         parse_chains_info(effective_chains)
         cache_key = (safe_name, effective_chains)
         if cache_key in PROTEINS_OBJ_CACHE:
+            PROTEINS_OBJ_CACHE.move_to_end(cache_key)
             LAST_CHAINS_BY_FILE[safe_name] = effective_chains
             return safe_name, effective_chains, PROTEINS_OBJ_CACHE[cache_key]
 
     protein = Proteins(str(pdb_path), effective_chains)
     with CACHE_LOCK:
         PROTEINS_OBJ_CACHE[cache_key] = protein
+        PROTEINS_OBJ_CACHE.move_to_end(cache_key)
+        while len(PROTEINS_OBJ_CACHE) > MAX_CACHE_STRUCTURES:
+            PROTEINS_OBJ_CACHE.popitem(last=False)
         LAST_CHAINS_BY_FILE[safe_name] = effective_chains
     return safe_name, effective_chains, protein
 
@@ -177,9 +220,9 @@ app = FastAPI(title="abCAN-DRUGS API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -202,27 +245,46 @@ def model_info():
     }
 
 
+def _load_benchmark_entry(stem: str):
+    metrics_path = Path(f"results/{stem}_metrics.json")
+    preds_path = Path(f"results/{stem}.csv")
+    if not metrics_path.exists() or not preds_path.exists():
+        return None
+    with open(metrics_path, "r", encoding="utf-8") as f:
+        summary = json.load(f)
+    df = pd.read_csv(preds_path)
+    points = []
+    for _, r in df.iterrows():
+        pt = {
+            "pdb": str(r["pdb"]),
+            "mutation": str(r["mutation"]),
+            "true": round(float(r["True_ddG"]), 3),
+            "pred": round(float(r["Pred_ddG"]), 3),
+        }
+        if "Pred_std" in df.columns and pd.notna(r.get("Pred_std")):
+            pt["std"] = round(float(r["Pred_std"]), 3)
+        points.append(pt)
+    return {"summary": summary, "points": points}
+
+
 @app.get("/benchmarks")
 def get_benchmarks():
-    """Return saved M305 benchmark metrics and prediction points if evaluated."""
-    metrics_path = Path("results/m305_predictions_metrics.json")
-    preds_path = Path("results/m305_predictions.csv")
-    if not metrics_path.exists() or not preds_path.exists():
-        return {"available": False}
+    """Return saved held-out test and M305 benchmark metrics, skip reasons, and MC calibration."""
     try:
-        with open(metrics_path, "r", encoding="utf-8") as f:
-            summary = json.load(f)
-        df = pd.read_csv(preds_path)
-        points = [
-            {
-                "pdb": str(r["pdb"]),
-                "mutation": str(r["mutation"]),
-                "true": round(float(r["True_ddG"]), 3),
-                "pred": round(float(r["Pred_ddG"]), 3),
-            }
-            for _, r in df.iterrows()
-        ]
-        return {"available": True, "summary": summary, "points": points}
+        test_entry = _load_benchmark_entry("test_predictions")
+        m305_entry = _load_benchmark_entry("m305_predictions")
+        primary = test_entry or m305_entry
+        if primary is None:
+            return {"available": False}
+        return {
+            "available": True,
+            "summary": primary["summary"],
+            "points": primary["points"],
+            "splits": {
+                "test": test_entry,
+                "m305": m305_entry,
+            },
+        }
     except Exception as exc:
         return {"available": False, "error": str(exc)}
 
@@ -235,22 +297,57 @@ def upload_pdb(file: UploadFile = File(...), chains: str = Form("A_B")):
     except ValueError as exc:
         return {"error": str(exc)}
 
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    chunks = []
+    total_size = 0
+    while True:
+        chunk = file.file.read(65536)
+        if not chunk:
+            break
+        total_size += len(chunk)
+        if total_size > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File exceeds maximum allowed upload size of {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
+            )
+        chunks.append(chunk)
+
+    raw_bytes = b"".join(chunks)
+    validate_pdb_bytes(raw_bytes)
+
     file_path = UPLOAD_DIR / safe_name
+    tmp_path = None
     try:
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+        with tempfile.NamedTemporaryFile(dir=UPLOAD_DIR, delete=False, suffix=".tmp") as tmp:
+            tmp.write(raw_bytes)
+            tmp_path = Path(tmp.name)
+
+        # Parse & validate structure from temp file before committing to UPLOAD_DIR
+        protein = Proteins(str(tmp_path), chains.strip())
+        os.replace(str(tmp_path), str(file_path))
+        tmp_path = None
+
         with CACHE_LOCK:
             stale_keys = [k for k in PROTEINS_OBJ_CACHE if k[0] == safe_name]
             for k in stale_keys:
                 del PROTEINS_OBJ_CACHE[k]
-        _, effective_chains, _ = get_or_parse_protein(safe_name, chains.strip())
+            cache_key = (safe_name, chains.strip())
+            PROTEINS_OBJ_CACHE[cache_key] = protein
+            PROTEINS_OBJ_CACHE.move_to_end(cache_key)
+            LAST_CHAINS_BY_FILE[safe_name] = chains.strip()
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("Failed to upload/parse %s", safe_name)
         return {"error": str(exc)}
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
 
     return {
         "filename": safe_name,
-        "chains": effective_chains,
+        "chains": chains.strip(),
+        "size_bytes": total_size,
         "message": "Uploaded and parsed successfully",
     }
 
@@ -418,7 +515,7 @@ def optimize_single(req: SingleOptRequest):
 
 class MultiOptRequest(BaseModel):
     filename: str
-    positions: List[str]
+    positions: List[str] = Field(..., min_length=1, max_length=5)
     top_k: int = Field(default=3, ge=1, le=19)
     chains: Optional[str] = None
     mc_samples: int = Field(default=1, ge=1, le=20)
@@ -512,6 +609,11 @@ def start_optimize_screen(req: ScreenRequest):
 
         job_id = uuid.uuid4().hex[:12]
         with SCREEN_JOBS_LOCK:
+            while len(SCREEN_JOBS) >= MAX_SCREEN_JOBS:
+                oldest_key = next(iter(SCREEN_JOBS))
+                if SCREEN_JOBS[oldest_key]["status"] == "running" and len(SCREEN_JOBS) > 1:
+                    break
+                SCREEN_JOBS.popitem(last=False)
             SCREEN_JOBS[job_id] = {
                 "job_id": job_id,
                 "status": "running",
@@ -647,4 +749,4 @@ def explain_prediction(req: ExplainRequest):
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host=API_HOST, port=API_PORT)

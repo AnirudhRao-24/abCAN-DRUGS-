@@ -1,0 +1,51 @@
+{
+  "csv": "data/splits/test.csv",
+  "ckpt": "ckpt/pre-trained_model.pt",
+  "mc_samples": 5,
+  "total_rows": 561,
+  "evaluated": 246,
+  "skipped": 315,
+  "skip_reasons": {
+    "chain_mismatch": 68,
+    "wt_residue_mismatch": 225,
+    "exceeds_l_max": 22
+  },
+  "metrics": {
+    "pcc": 0.25889467720091647,
+    "spearman": 0.037519457207996376,
+    "rmse": 2.0625512331727722,
+    "mae": 1.4976394082924678,
+    "r2": -0.5267425723542363
+  },
+  "calibration": {
+    "uncertainty_abs_error_pcc": -0.2859,
+    "uncertainty_abs_error_spearman": -0.2966,
+    "coverage_1sigma": 0.0894,
+    "coverage_2sigma": 0.1911,
+    "mean_normalized_error_z": 21.5733,
+    "high_uncertainty_has_higher_mae": false,
+    "tertiles": [
+      {
+        "bin": "Low Uncertainty",
+        "count": 82,
+        "mean_std": 0.0505,
+        "mae": 1.9309,
+        "rmse": 2.4777
+      },
+      {
+        "bin": "Medium Uncertainty",
+        "count": 82,
+        "mean_std": 0.0877,
+        "mae": 1.6176,
+        "rmse": 2.0682
+      },
+      {
+        "bin": "High Uncertainty",
+        "count": 82,
+        "mean_std": 0.1652,
+        "mae": 0.9444,
+        "rmse": 1.5317
+      }
+    ]
+  }
+}

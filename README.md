@@ -41,7 +41,14 @@ It provides an end-to-end pipeline for predicting mutation-induced binding affin
 pip install -r requirements.txt
 python server.py
 ```
-*Backend runs on `http://localhost:8000` (set `ABCAN_CKPT=ckpt/custom_model.pt` to load custom-trained weights).*
+*Backend runs on `http://127.0.0.1:8000` by default. Deployment & security env vars:*
+- `ABCAN_HOST` (default `127.0.0.1`), `ABCAN_PORT` (default `8000`)
+- `ABCAN_CKPT` (default `ckpt/pre-trained_model.pt`)
+- `ABCAN_ALLOWED_ORIGINS` (comma-separated CORS origins; defaults to localhost `5173`/`4173`)
+- `ABCAN_MAX_UPLOAD_MB` (default `20`), `ABCAN_CACHE_MAX_STRUCTURES` (default `32`)
+- `ABCAN_UPLOAD_DIR` (default `uploads`), `ABCAN_DATA_DIR` (default `data`)
+
+*(Uploads enforce strict `.pdb` filename sanitization, streaming size limits, UTF-8/text & `ATOM`/`HETATM` validation, and atomic temporary-file parsing.)*
 
 ### 2. Frontend Setup
 ```bash
@@ -85,15 +92,17 @@ python optimize.py ./data/pdbs/1a22.pdb A_B --single A:25 --mc_samples 5
 python optimize.py ./data/pdbs/1a22.pdb A_B --alanine
 ```
 
-### Benchmark Evaluation
+### Benchmark Evaluation & MC-Dropout Calibration
 ```bash
-python scripts/evaluate_pretrained.py --csv data/M305.csv --output results/m305_predictions.csv
+python scripts/evaluate_pretrained.py --csv data/splits/test.csv --mc_samples 5 --output results/test_predictions.csv
 ```
+Outputs predictions (`results/test_predictions.csv`), skipped-row diagnostics (`results/test_predictions_skipped.csv`), and summary + calibration metrics (`results/test_predictions_metrics.json`).
 
-### Training / Fine-Tuning Custom Weights
+### Reproducible Training / Fine-Tuning
 ```bash
-python scripts/train.py --train_csv data/splits/train.csv --val_csv data/splits/val.csv --save_path ckpt/custom_model.pt
+python scripts/train.py --train_csv data/splits/train.csv --val_csv data/splits/val.csv --test_csv data/splits/test.csv --seed 42 --save_path ckpt/custom_model.pt
 ```
+Saves deterministic checkpoints (config, seed, optimizer/scheduler states, epoch history), training curves (`*_history.csv`), reproducible run manifest (`*_run.json`), and final held-out test metrics (`*_test_predictions.csv`).
 
 ### Automated Test Suite
 ```bash

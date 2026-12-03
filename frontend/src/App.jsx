@@ -26,7 +26,7 @@ import {
   X,
 } from 'lucide-react';
 
-const API_BASE = 'http://localhost:8000';
+const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000';
 
 const getInterpretation = (ddg) => {
   if (ddg === undefined || ddg === null) {
@@ -926,7 +926,7 @@ function App() {
             {benchmarks?.available && benchmarks.summary?.metrics && (
               <section className="docs-card bench-card">
                 <h2>
-                  Benchmark Validation ({benchmarks.summary.evaluated}/{benchmarks.summary.total_rows} M305 samples)
+                  Benchmark Validation ({benchmarks.summary.evaluated}/{benchmarks.summary.total_rows} samples · {benchmarks.summary.csv || 'Benchmark'})
                 </h2>
                 <div className="bench-metrics-grid">
                   <div className="bench-metric-tile">
@@ -953,6 +953,34 @@ function App() {
                   </div>
                 </div>
 
+                {benchmarks.summary.skip_reasons && Object.keys(benchmarks.summary.skip_reasons).length > 0 && (
+                  <div style={{ marginBottom: '0.85rem', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                    <strong>Skipped rows ({benchmarks.summary.skipped}):</strong>{' '}
+                    {Object.entries(benchmarks.summary.skip_reasons).map(([k, v]) => `${k}: ${v}`).join(' · ')}
+                  </div>
+                )}
+
+                {benchmarks.summary.calibration && (
+                  <div style={{ marginBottom: '0.95rem' }}>
+                    <div className="field-label" style={{ marginBottom: '0.45rem' }}>
+                      <span>MC-Dropout Calibration ({benchmarks.summary.mc_samples}× passes)</span>
+                      <span className="field-hint">
+                        r(σ, |err|) = {benchmarks.summary.calibration.uncertainty_abs_error_pcc ?? 'N/A'} · ρ = {benchmarks.summary.calibration.uncertainty_abs_error_spearman ?? 'N/A'} · 1σ cov = {Math.round((benchmarks.summary.calibration.coverage_1sigma || 0) * 100)}%
+                      </span>
+                    </div>
+                    <div className="bench-metrics-grid">
+                      {(benchmarks.summary.calibration.tertiles || []).map((t) => (
+                        <div className="bench-metric-tile" key={t.bin}>
+                          <div className="kpi-label">{t.bin} (n={t.count})</div>
+                          <div className="bench-metric-val" style={{ fontSize: '0.92rem' }}>
+                            MAE {t.mae.toFixed(2)} <span className="ddg-unit">σ={t.mean_std.toFixed(2)}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {benchmarks.points?.length > 0 && (() => {
                   const pts = benchmarks.points;
                   const vals = pts.flatMap((p) => [p.true, p.pred]);
@@ -967,7 +995,7 @@ function App() {
                   return (
                     <div className="parity-wrap">
                       <div className="field-label">
-                        <span>Experimental vs. Predicted ΔΔG Parity Plot (M305)</span>
+                        <span>Experimental vs. Predicted ΔΔG Parity Plot</span>
                         <span className="field-hint">Dashed line: ideal y = x</span>
                       </div>
                       <svg viewBox={`0 0 ${w} ${h}`} className="parity-svg" role="img" aria-label="Benchmark parity scatter plot">
@@ -991,7 +1019,7 @@ function App() {
                             fill="#0071e3"
                             fillOpacity="0.68"
                           >
-                            <title>{`${pt.pdb} ${pt.mutation}: True=${pt.true}, Pred=${pt.pred}`}</title>
+                            <title>{`${pt.pdb} ${pt.mutation}: True=${pt.true}, Pred=${pt.pred}${pt.std !== undefined ? ` (±${pt.std})` : ''}`}</title>
                           </circle>
                         ))}
                         <text x={w / 2} y={h - 6} textAnchor="middle" fontSize="10" fill="#515154">

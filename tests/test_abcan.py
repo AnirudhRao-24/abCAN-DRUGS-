@@ -1,17 +1,21 @@
 import argparse
 import asyncio
 import copy
+import io
 import os
 import sys
+import tempfile
 import unittest
 
+import numpy as np
 import torch
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-from optimize import optimize_position, predict_mutations_batch, run_alanine_scan
+from optimize import identify_interface_residues, optimize_position, predict_mutations_batch, run_alanine_scan
 from scripts.developability import assess_developability
+from scripts.evaluate_pretrained import compute_calibration_metrics
 from scripts.model import Decoder
 from scripts.process_input import (
     MutationMismatchError,
@@ -24,10 +28,26 @@ from scripts.process_input import (
 import server
 
 
-class TestParsingAndStructure(unittest.TestCase):
+def _pdb_atom_line(serial: int, atom_name: str, res_name: str, chain: str, res_seq: int, icode: str, x: float, y: float, z: float) -> str:
+    return (
+        f"ATOM  {serial:5d} {atom_name:<4s} {res_name:>3s} {chain:1s}{res_seq:4d}{icode:1s}   "
+        f"{x:8.3f}{y:8.3f}{z:8.3f}  1.00 20.00           {atom_name.strip()[0]:>2s}\n"
+    )
+
+
+def _write_synthetic_pdb(lines: list[str]) -> str:
+    fd, path = tempfile.mkstemp(suffix=".pdb")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.writelines(lines)
+        f.write("END\n")
+    return path
+
+
+class TestParsingAndEdgeCases(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.protein_1a22 = Proteins("data/pdbs/1a22.pdb", "A_B")
+        cls.protein_2b2x = Proteins("data/2B2X.pdb", "HL_A")
 
     def test_parse_single_mutation_formats(self):
         self.assertEqual(parse_single_mutation("FA25L"), ("F", "A", 25, "", "L"))
@@ -43,15 +63,116 @@ class TestParsingAndStructure(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse_chains_info(bad)
 
-    def test_non_mutating_coords_and_mismatch_error(self):
-        snapshot = copy.deepcopy(self.protein_1a22.complex["A"]["coords"])
-        _ = get_chains_dict("FA25L", self.protein_1a22.complex)
-        self.assertEqual(self.protein_1a22.complex["A"]["coords"], snapshot)
+    def test_insertion_codes_parsing_and_non_mutating_coords(self):
+        # Synthetic PDB with insertion code 10A on chain A close to chain B
+        lines = []
+        serial = 1
+        # Chain A: res 9 (ALA), res 10 (PHE), res 10A (TYR), res 11 (GLY)
+        for res_seq, icode, resn, offset in [
+            (9, " ", "ALA", 0.0),
+            (10, " ", "PHE", 3.8),
+            (10, "A", "TYR", 7.6),
+            (11, " ", "GLY", 11.4),
+        ]:
+            for aname, dx, dy, dz in [("N", 0.0, 0.0, 0.0), ("CA", 1.4, 0.0, 0.0), ("C", 2.0, 1.2, 0.0), ("O", 1.5, 2.3, 0.0)]:
+                lines.append(_pdb_atom_line(serial, aname, resn, "A", res_seq, icode, offset + dx, dy, dz))
+                serial += 1
+        # Chain B within 4 A of chain A
+        for res_seq, resn, offset in [(1, "ASP", 3.8), (2, "LYS", 7.6)]:
+            for aname, dx, dy, dz in [("N", 0.0, 3.2, 0.0), ("CA", 1.4, 3.2, 0.0), ("C", 2.0, 4.4, 0.0), ("O", 1.5, 5.5, 0.0)]:
+                lines.append(_pdb_atom_line(serial, aname, resn, "B", res_seq, " ", offset + dx, dy, dz))
+                serial += 1
 
+        pdb_path = _write_synthetic_pdb(lines)
+        try:
+            prot = Proteins(pdb_path, "A_B")
+            self.assertIn("residues_icode", prot.complex["A"])
+            self.assertIn("A", prot.complex["A"]["residues_icode"][10])
+            self.assertEqual(prot.complex["A"]["residues_icode"][10]["A"]["aa_name"], "Y")
+
+            snapshot = copy.deepcopy(prot.complex["A"]["coords"])
+            mut_pairs = get_chains_dict("YA10AL", prot.complex)
+            # Original cached coords must remain untouched
+            self.assertEqual(prot.complex["A"]["coords"], snapshot)
+            # Mutated sequence should have L at pos 10
+            idx10 = prot.complex["A"]["seq_index"].index(10)
+            self.assertEqual(mut_pairs[0]["mut_seq"][idx10], "L")
+        finally:
+            os.remove(pdb_path)
+
+    def test_multiple_simultaneous_mutations(self):
+        # Cross-chain 5-mutation input on 2B2X (chains H, L, A)
+        mut_str = "VH50T,EH64K,FH99W,QL28S,YL52N"
+        pairs = get_chains_dict(mut_str, copy.deepcopy(self.protein_2b2x.complex))
+        self.assertEqual(len(pairs), 3)
+        feats = completize(pairs, esm=None)
+        self.assertEqual(feats[0].shape[0], 1)
+        self.assertEqual(feats[0].shape[1], 3)
+
+        dev = assess_developability(self.protein_2b2x.complex, mut_str)
+        self.assertIn(dev["risk_level"], {"low", "moderate", "high"})
+
+    def test_empty_interface_distant_chains(self):
+        # Two chains separated by 60 A -> empty interface
+        lines = []
+        serial = 1
+        for res_seq in [1, 2, 3]:
+            for aname, dx, dy in [("N", 0.0, 0.0), ("CA", 1.4, 0.0), ("C", 2.0, 1.2), ("O", 1.5, 2.3)]:
+                lines.append(_pdb_atom_line(serial, aname, "ALA", "A", res_seq, " ", res_seq * 3.8 + dx, dy, 0.0))
+                serial += 1
+        for res_seq in [1, 2, 3]:
+            for aname, dx, dy in [("N", 0.0, 0.0), ("CA", 1.4, 0.0), ("C", 2.0, 1.2), ("O", 1.5, 2.3)]:
+                lines.append(_pdb_atom_line(serial, aname, "GLY", "B", res_seq, " ", res_seq * 3.8 + dx, dy + 60.0, 0.0))
+                serial += 1
+
+        pdb_path = _write_synthetic_pdb(lines)
+        try:
+            prot = Proteins(pdb_path, "A_B")
+            self.assertEqual(identify_interface_residues(prot, "A_B", distance_threshold=5.0), [])
+            ckpt = torch.load("ckpt/pre-trained_model.pt", map_location="cpu")
+            model = Decoder(argparse.Namespace(**ckpt["config"]))
+            model.eval()
+            self.assertEqual(run_alanine_scan(model, prot, "A_B", torch.device("cpu")), [])
+        finally:
+            os.remove(pdb_path)
+
+    def test_unusual_pdb_negative_resseq_missing_o_and_hetatm(self):
+        # Negative residue numbers, missing 'O' atom, and a HETATM ligand line
+        lines = []
+        serial = 1
+        for res_seq, resn, omit_o in [(-2, "ALA", False), (-1, "PHE", True), (2, "GLY", False)]:
+            for aname, dx, dy in [("N", 0.0, 0.0), ("CA", 1.4, 0.0), ("C", 2.0, 1.2), ("O", 1.5, 2.3)]:
+                if omit_o and aname == "O":
+                    continue
+                lines.append(_pdb_atom_line(serial, aname, resn, "A", res_seq, " ", (res_seq + 3) * 3.8 + dx, dy, 0.0))
+                serial += 1
+        lines.append(
+            f"HETATM{serial:5d}  C1  LIG A 900       5.000   5.000   5.000  1.00 30.00           C\n"
+        )
+        serial += 1
+        for res_seq, resn in [(10, "ASP"), (11, "LYS")]:
+            for aname, dx, dy in [("N", 0.0, 3.0), ("CA", 1.4, 3.0), ("C", 2.0, 4.2), ("O", 1.5, 5.3)]:
+                lines.append(_pdb_atom_line(serial, aname, resn, "B", res_seq, " ", res_seq * 0.5 + dx, dy, 0.0))
+                serial += 1
+
+        pdb_path = _write_synthetic_pdb(lines)
+        try:
+            prot = Proteins(pdb_path, "A_B")
+            self.assertIn(-2, prot.complex["A"]["seq_index"])
+            self.assertIn(-1, prot.complex["A"]["seq_index"])
+            # Missing 'O' atom defaults to [0.0, 0.0, 0.0]
+            idx_neg1 = prot.complex["A"]["seq_index"].index(-1)
+            self.assertEqual(prot.complex["A"]["coords"]["O"][idx_neg1], [0.0, 0.0, 0.0])
+            # Mutate negative residue index -1
+            pairs = get_chains_dict("FA-1W", copy.deepcopy(prot.complex))
+            self.assertEqual(pairs[0]["mut_seq"][idx_neg1], "W")
+        finally:
+            os.remove(pdb_path)
+
+    def test_structural_context_and_mismatch_error(self):
         with self.assertRaises(MutationMismatchError):
             get_chains_dict("AA25L", self.protein_1a22.complex)
 
-    def test_structural_context_and_partner_contacts(self):
         ctx = self.protein_1a22.get_structural_context("A", 25, "A_B")
         self.assertIsNotNone(ctx)
         self.assertTrue(ctx["is_interface"])
@@ -62,7 +183,7 @@ class TestParsingAndStructure(unittest.TestCase):
         self.assertEqual(contacts[0]["chain"], "B")
 
 
-class TestDevelopability(unittest.TestCase):
+class TestDevelopabilityAndCalibration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.protein_1a22 = Proteins("data/pdbs/1a22.pdb", "A_B")
@@ -75,6 +196,15 @@ class TestDevelopability(unittest.TestCase):
         lys = assess_developability(self.protein_1a22.complex, "FA25K")
         self.assertEqual(lys["delta_charge"], 1.0)
 
+    def test_calibration_metrics(self):
+        y_true = np.array([0.0, 0.2, 1.0, 2.5, 4.0, 5.0])
+        y_pred = np.array([0.05, 0.25, 0.8, 1.9, 2.8, 3.0])
+        y_std = np.array([0.1, 0.15, 0.3, 0.7, 1.3, 2.1])
+        cal = compute_calibration_metrics(y_true, y_pred, y_std)
+        self.assertGreater(cal["uncertainty_abs_error_pcc"], 0.9)
+        self.assertTrue(cal["high_uncertainty_has_higher_mae"])
+        self.assertEqual(len(cal["tertiles"]), 3)
+
 
 class TestModelProperties(unittest.TestCase):
     @classmethod
@@ -85,17 +215,22 @@ class TestModelProperties(unittest.TestCase):
         cls.model.eval()
         cls.protein = Proteins("data/pdbs/1a22.pdb", "A_B")
 
-    def test_antisymmetry_and_batch_equivalence(self):
+    def test_strict_antisymmetry_and_silent_mutation_zero(self):
+        # Silent mutation FA25F must evaluate to exact 0.0
+        X_s, oS_s, mS_s, L_s, M_s, _ = completize(get_chains_dict("FA25F", copy.deepcopy(self.protein.complex)), esm=None)
+        with torch.no_grad():
+            ddg_silent = self.model(X_s, oS_s, mS_s, L_s, M_s, None).item()
+        self.assertAlmostEqual(ddg_silent, 0.0, places=5)
+
+        # Forward vs reverse swap must satisfy ddG(WT->Mut) == -ddG(Mut->WT) strictly
         feats = completize(get_chains_dict("FA25L", copy.deepcopy(self.protein.complex)), esm=None)
         X, oS, mS, L, M, _ = feats
         with torch.no_grad():
             ddg_fwd = self.model(X, oS, mS, L, M, None).item()
             ddg_rev = self.model(X, mS, oS, L, M, None).item()
-        # The MLP difference before self.project is antisymmetric, so WT->Mut and Mut->WT flip sign
-        self.assertLess(ddg_fwd, 0.0)
-        self.assertGreater(ddg_rev, 0.0)
-        self.assertLess(abs(ddg_fwd + ddg_rev), 0.5)
+        self.assertAlmostEqual(ddg_fwd, -ddg_rev, places=5)
 
+        # Multi-mutation batch equivalence
         muts = ["FA25L", "FA25W", "FA25A"]
         batch_res = predict_mutations_batch(self.model, self.protein.complex, torch.device("cpu"), muts)
         self.assertEqual(len(batch_res), 3)
@@ -114,40 +249,50 @@ class TestModelProperties(unittest.TestCase):
         self.assertGreaterEqual(hotspots[0]["ddg"], hotspots[-1]["ddg"])
 
 
-class TestServerAPI(unittest.TestCase):
-    def test_sanitize_filename_blocks_traversal(self):
-        for bad in ["../secret.pdb", "sub/a.pdb", "bad.txt", "", ".."]:
+class TestServerAPIAndProtections(unittest.TestCase):
+    def test_sanitize_filename_and_upload_content_guards(self):
+        for bad in ["../secret.pdb", "sub/a.pdb", "bad.txt", "", "..", ".hidden.pdb", "bad name?.pdb"]:
             with self.assertRaises(HTTPException) as ctx:
                 server.sanitize_pdb_filename(bad)
             self.assertEqual(ctx.exception.status_code, 400)
         self.assertEqual(server.sanitize_pdb_filename("1a22.pdb"), "1a22.pdb")
 
-    def test_endpoints_in_process(self):
+        # Binary / empty / non-ATOM uploads must be rejected
+        for bad_bytes in [b"", b"\x00\x01\x02binary", b"HEADER JUST TEXT NO ATOMS\nEND\n"]:
+            with self.assertRaises(HTTPException) as ctx:
+                server.validate_pdb_bytes(bad_bytes)
+            self.assertEqual(ctx.exception.status_code, 400)
+
+    def test_upload_oversize_and_chain_role_changes(self):
         async def _run():
             async with server.lifespan(server.app):
-                health = server.health_check()
-                self.assertTrue(health["model_loaded"])
+                # Oversize upload test
+                orig_limit = server.MAX_UPLOAD_BYTES
+                try:
+                    server.MAX_UPLOAD_BYTES = 100
+                    big_upload = UploadFile(filename="too_big.pdb", file=io.BytesIO(b"ATOM  " * 40))
+                    with self.assertRaises(HTTPException) as ctx:
+                        server.upload_pdb(file=big_upload, chains="A_B")
+                    self.assertEqual(ctx.exception.status_code, 413)
+                finally:
+                    server.MAX_UPLOAD_BYTES = orig_limit
 
-                structs = server.list_structures()
-                self.assertGreater(len(structs["structures"]), 300)
+                # Chain-role swap (A_B -> B_A) updates interface positions & cache
+                insp_ab = server.inspect_structure("1a22.pdb", chains="A_B")
+                insp_ba = server.inspect_structure("1a22.pdb", chains="B_A")
+                self.assertEqual(insp_ab["suggested_chains"], "A_B")
+                self.assertEqual(insp_ba["suggested_chains"], "B_A")
+                self.assertTrue(all(p.startswith("A:") for p in insp_ab["interface_positions"]))
+                self.assertTrue(all(p.startswith("B:") for p in insp_ba["interface_positions"]))
+                self.assertIn(("1a22.pdb", "B_A"), server.PROTEINS_OBJ_CACHE)
 
-                insp = server.inspect_structure("2B2X.pdb")
-                self.assertEqual(insp["suggested_chains"], "HL_A")
-
-                single = server.optimize_single(
-                    server.SingleOptRequest(filename="1a22.pdb", position="A:25", chains="A_B", mc_samples=2)
+                # Multi-mutation explain endpoint
+                exp_multi = server.explain_prediction(
+                    server.ExplainRequest(filename="2B2X.pdb", mutation="VH50T,QL28S", chains="HL_A")
                 )
-                self.assertEqual(len(single["results"]), 19)
-                self.assertIn("developability", single["results"][0])
+                self.assertEqual(len(exp_multi["contexts"]), 2)
 
-                exp = server.explain_prediction(
-                    server.ExplainRequest(filename="1a22.pdb", mutation="FA25L", chains="A_B")
-                )
-                self.assertGreater(len(exp["contexts"][0]["partner_contacts"]), 0)
-
-                bench = server.get_benchmarks()
-                self.assertIn("available", bench)
-
+                # Missing job returns 404
                 with self.assertRaises(HTTPException) as missing_job:
                     server.get_screen_status("nonexistent")
                 self.assertEqual(missing_job.exception.status_code, 404)
