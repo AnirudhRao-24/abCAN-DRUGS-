@@ -1,0 +1,83 @@
+row_index,pdb,partners,mutation,reason,detail
+1,1ahw,AB_C,"TC110A,KC111A",wt_residue_mismatch,Expected 'T' at pos 110 but found 'Q' in structure.
+2,1ahw,AB_C,"IC141Q,TC143I,YC145T",wt_residue_mismatch,Expected 'I' at pos 141 but found 'L' in structure.
+3,1ahw,AB_C,"KC158A,NC160A,NC162A",wt_residue_mismatch,Expected 'K' at pos 158 but found 'W' in structure.
+4,1ahw,AB_C,"SC184A,RC185A",wt_residue_mismatch,Expected 'S' at pos 184 but found 'N' in structure.
+5,1ahw,AB_C,"RC189A,KC190A",wt_residue_mismatch,Expected 'R' at pos 189 but found 'V' in structure.
+7,3lzf,HL_AB,"DA187E,DA222G",wt_residue_mismatch,Expected 'D' at pos 187 but found 'T' in structure.
+80,1mhp,HL_A,"TH50V,SL27Q,NL51Y",wt_residue_mismatch,Expected 'N' at pos 51 but found 'S' in structure.
+81,1mhp,HL_A,"KH64E,SL27Q,NL51Y",wt_residue_mismatch,Expected 'N' at pos 51 but found 'S' in structure.
+82,1mhp,HL_A,"TH50V,KH64E,SL27Q,NL51E",wt_residue_mismatch,Expected 'N' at pos 51 but found 'S' in structure.
+83,1mhp,HL_A,"TH50V,KH64E,SL27Q,NL51Y",wt_residue_mismatch,Expected 'N' at pos 51 but found 'S' in structure.
+84,1mhp,HL_A,"SL90R,NL29E",wt_residue_mismatch,Expected 'S' at pos 90 but found 'W' in structure.
+85,1mhp,HL_A,"WL89Q,FL32Y",wt_residue_mismatch,Expected 'W' at pos 89 but found 'Q' in structure.
+91,1mhp,HL_A,"NL29Y,SL90I",wt_residue_mismatch,Expected 'N' at pos 29 but found 'V' in structure.
+183,3bdy,HL_V,"DL28N,PL30A,RL31K,SL32T,YL57F,TL97S,TL98S",wt_residue_mismatch,Expected 'D' at pos 28 but found 'S' in structure.
+184,3be1,HL_A,"DL28N,PL30A,RL31K,SL32T,YL57F,TL97S,TL98S",wt_residue_mismatch,Expected 'D' at pos 28 but found 'S' in structure.
+185,3bdy,HL_V,"DL28N,PL30A,RL31K,SL32T,TL97S,TL98S",wt_residue_mismatch,Expected 'D' at pos 28 but found 'S' in structure.
+186,3be1,HL_A,"DL28N,PL30A,RL31K,SL32T,TL97S,TL98S",wt_residue_mismatch,Expected 'D' at pos 28 but found 'S' in structure.
+187,2ny7,HL_G,"WG13M,SG92T,WG181S,MG231A,CG14W,CG110V,CG27I,CG226Q",wt_residue_mismatch,Position 13 not found in chain sequence index.
+188,2ny7,HL_G,"WG13M,MG231A,CG14W,CG110V,CG27I,CG226Q",wt_residue_mismatch,Position 13 not found in chain sequence index.
+189,2ny7,HL_G,"KG66C,EG103C,WG13M,MG231A,CG14W,CG110V,CG27I,CG226Q",wt_residue_mismatch,Position 66 not found in chain sequence index.
+190,2ny7,HL_G,"WG13M,MG231A,CG14W,CG110V",wt_residue_mismatch,Position 13 not found in chain sequence index.
+191,2ny7,HL_G,"KG66C,EG102C,WG13M,MG231A,CG14W,CG110V,CG27I,CG226Q",wt_residue_mismatch,Position 66 not found in chain sequence index.
+192,2ny7,HL_G,"GG229C,WG13M,MG231A,CG14W,CG110V,CG27I,CG226Q",wt_residue_mismatch,Expected 'G' at pos 229 but found 'N' in structure.
+193,2ny7,HL_G,"CG27I,CG226Q,MG231A",wt_residue_mismatch,Position 27 not found in chain sequence index.
+194,2ny7,HL_G,"CG27I,CG226Q",wt_residue_mismatch,Position 27 not found in chain sequence index.
+195,2ny7,HL_G,"WG13M,MG231A,CG14W,CG110V,KG66C,EG102C",wt_residue_mismatch,Position 13 not found in chain sequence index.
+196,2ny7,HL_G,"KG66C,EG102C,CG27I,CG226Q",wt_residue_mismatch,Position 66 not found in chain sequence index.
+197,2ny7,HL_G,"GG229C,MG231A",wt_residue_mismatch,Expected 'G' at pos 229 but found 'N' in structure.
+198,3idx,HL_G,"WG13M,SG111T,WG200S,MG247A,CG14W,CG129V,CG27I,CG242Q",wt_residue_mismatch,Position 13 not found in chain sequence index.
+199,3idx,HL_G,"WG13M,MG247A,CG14W,CG129V,CG27I,CG242Q",wt_residue_mismatch,Position 13 not found in chain sequence index.
+200,3idx,HL_G,"KG85C,EG122C,WG13M,MG247A,CG14W,CG129V,CG27I,CG242Q",wt_residue_mismatch,Expected 'K' at pos 85 but found 'V' in structure.
+201,3idx,HL_G,"WG13M,MG247A,CG14W,CG129V",wt_residue_mismatch,Position 13 not found in chain sequence index.
+202,3idx,HL_G,"KG85C,EG121C,WG13M,MG247A,CG14W,CG129V,CG27I,CG242Q",wt_residue_mismatch,Expected 'K' at pos 85 but found 'V' in structure.
+203,3idx,HL_G,"TG41C,GG245C,WG13M,MG247A,CG14W,CG129V,CG27I,CG242Q",wt_residue_mismatch,Position 41 not found in chain sequence index.
+204,3idx,HL_G,"CG27I,CG242Q,MG247A",wt_residue_mismatch,Position 27 not found in chain sequence index.
+205,3idx,HL_G,"CG27I,CG242Q",wt_residue_mismatch,Position 27 not found in chain sequence index.
+206,3idx,HL_G,"WG13M,MG247A,CG14W,CG129V,KG85C,EG121C",wt_residue_mismatch,Position 13 not found in chain sequence index.
+207,3idx,HL_G,"KG85C,EG121C,CG27I,CG242Q",wt_residue_mismatch,Expected 'K' at pos 85 but found 'V' in structure.
+208,3idx,HL_G,"TG41C,GG245C,MG247A",wt_residue_mismatch,Position 41 not found in chain sequence index.
+209,2nyy,DC_A,"VD36I,ED5Q",wt_residue_mismatch,Expected 'V' at pos 36 but found 'W' in structure.
+210,2nyy,DC_A,"KD29S,YD30D,DD31H,SD60P",wt_residue_mismatch,Expected 'K' at pos 29 but found 'F' in structure.
+211,2nz9,DC_A,"SD29K,DD30Y,HD31D",wt_residue_mismatch,Expected 'S' at pos 29 but found 'F' in structure.
+212,3ngb,HL_G,"AH57G,VH58T,PH63K,VH74T",wt_residue_mismatch,Expected 'A' at pos 57 but found 'V' in structure.
+213,3ngb,HL_G,"TH33Y,GH56S,AH57G,VH58T,PH63K,VH74T,YH75S",wt_residue_mismatch,Expected 'G' at pos 56 but found 'A' in structure.
+214,3ngb,HL_G,"CH32S,CH102A",wt_residue_mismatch,Expected 'C' at pos 102 but found 'H' in structure.
+215,4krl,B_A,"DA49T,FA51A",wt_residue_mismatch,Position 49 not found in chain sequence index.
+216,4kro,B_A,"DA321T,FA323A",wt_residue_mismatch,Expected 'D' at pos 321 but found 'F' in structure.
+217,4krp,B_A,"DA277T,FA279A",wt_residue_mismatch,Expected 'D' at pos 277 but found 'V' in structure.
+218,5c6t,HL_A,"NA195A,DA197A",wt_residue_mismatch,Expected 'N' at pos 195 but found 'G' in structure.
+219,5c6t,HL_A,"YA182A,NA195A,DA197A",wt_residue_mismatch,Expected 'Y' at pos 182 but found 'H' in structure.
+232,2i26,N_L,AN29V,wt_residue_mismatch,Expected 'A' at pos 29 but found 'C' in structure.
+233,1eaw,A_B,QA23A,wt_residue_mismatch,Expected 'Q' at pos 23 but found 'D' in structure.
+234,1eaw,A_B,IA26A,wt_residue_mismatch,Expected 'I' at pos 26 but found 'E' in structure.
+235,1eaw,A_B,DA47A,wt_residue_mismatch,Expected 'D' at pos 47 but found 'I' in structure.
+236,1eaw,A_B,RA48A,wt_residue_mismatch,Expected 'R' at pos 48 but found 'S' in structure.
+237,1eaw,A_B,FA50A,wt_residue_mismatch,Expected 'F' at pos 50 but found 'N' in structure.
+238,1eaw,A_B,YA52A,wt_residue_mismatch,Expected 'Y' at pos 52 but found 'L' in structure.
+239,1eaw,A_B,DA91A,wt_residue_mismatch,Expected 'D' at pos 91 but found 'H' in structure.
+240,1eaw,A_B,FA92A,wt_residue_mismatch,Expected 'F' at pos 92 but found 'P' in structure.
+241,1eaw,A_B,HA138A,wt_residue_mismatch,Expected 'H' at pos 138 but found 'V' in structure.
+242,1eaw,A_B,YA141A,wt_residue_mismatch,Expected 'Y' at pos 141 but found 'W' in structure.
+243,1ahw,AB_C,"TC110A,KC111A",wt_residue_mismatch,Expected 'T' at pos 110 but found 'Q' in structure.
+244,1ahw,AB_C,"KC138A,DC139A",wt_residue_mismatch,Expected 'K' at pos 138 but found 'N' in structure.
+245,1ahw,AB_C,"KC154A,KC155A",wt_residue_mismatch,Expected 'K' at pos 154 but found 'T' in structure.
+248,1dvf,AB_CD,"DB58A,QD104A",wt_residue_mismatch,Expected 'Q' at pos 104 but found 'G' in structure.
+249,1dvf,AB_CD,"YA49A,ND55A",wt_residue_mismatch,Expected 'N' at pos 55 but found 'G' in structure.
+250,1dvf,AB_CD,"YA32A,RD106A",wt_residue_mismatch,Expected 'R' at pos 106 but found 'G' in structure.
+251,1dvf,AB_CD,"NB56A,QD104A",wt_residue_mismatch,Expected 'Q' at pos 104 but found 'G' in structure.
+252,1dvf,AB_CD,"WB52A,QD104A",wt_residue_mismatch,Expected 'Q' at pos 104 but found 'G' in structure.
+253,1dvf,AB_CD,"NB56A,ND55A",wt_residue_mismatch,Expected 'N' at pos 55 but found 'G' in structure.
+267,1jrh,LH_I,"TI9L,EI11K",wt_residue_mismatch,Position 9 not found in chain sequence index.
+268,1jrh,LH_I,"MI15L,II18V",wt_residue_mismatch,Expected 'M' at pos 15 but found 'P' in structure.
+269,1jrh,LH_I,"II25N,PI27S,VI29T,VI31I",wt_residue_mismatch,Expected 'I' at pos 25 but found 'M' in structure.
+270,1jrh,LH_I,"AI49S,II51T,HI55D",wt_residue_mismatch,Expected 'A' at pos 49 but found 'Y' in structure.
+271,1jrh,LH_I,"SI61Y,DI62E,HI63Q,VI64I,GI65M,DI66Y,SI68D,NI69V,LI71A",wt_residue_mismatch,Expected 'S' at pos 61 but found 'I' in structure.
+272,1jrh,LH_I,"VI73A,RI78K",wt_residue_mismatch,Expected 'V' at pos 73 but found 'H' in structure.
+273,1jrh,LH_I,"AI85D,KI88R,EI90K",wt_residue_mismatch,Expected 'A' at pos 85 but found 'V' in structure.
+274,1jrh,LH_I,"AI93L,VI94M",wt_residue_mismatch,Expected 'A' at pos 93 but found 'E' in structure.
+275,1jrh,LH_I,"EI45P,II47R",wt_residue_mismatch,Expected 'I' at pos 47 but found 'K' in structure.
+276,1jrh,LH_I,"SI44G,EI45G,II47R",wt_residue_mismatch,Expected 'S' at pos 44 but found 'V' in structure.
+277,1jrh,LH_I,"EI45P,II47L",wt_residue_mismatch,Expected 'I' at pos 47 but found 'K' in structure.
+278,1jrh,LH_I,"SI44G,EI45P,II47K",wt_residue_mismatch,Expected 'S' at pos 44 but found 'V' in structure.

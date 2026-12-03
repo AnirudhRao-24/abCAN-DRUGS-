@@ -9,7 +9,7 @@ import torch
 
 from scripts.developability import assess_developability
 from scripts.model import Decoder
-from scripts.process_input import MutationMismatchError, Proteins, alphabet, completize, get_chains_dict
+from scripts.process_input import MutationMismatchError, Proteins, alphabet, completize, get_chains_dict, strip_residues_copy
 
 
 def _run_model_batch(model, feature_list, device, batch_size=32, mc_samples=1):
@@ -57,9 +57,10 @@ def predict_mutations_batch(model, protein_complex, device, mutation_strs, batch
     """Evaluate a list of mutation strings in batches, returning aligned results."""
     valid_muts = []
     feature_list = []
+    base_complex = strip_residues_copy(protein_complex)
 
     for mut_str in mutation_strs:
-        strct = copy.deepcopy(protein_complex)
+        strct = copy.deepcopy(base_complex)
         try:
             mut_proteins = get_chains_dict(mut_str, strct)
             complex_features = completize(mut_proteins, esm=None)

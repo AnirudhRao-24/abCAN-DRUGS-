@@ -407,8 +407,8 @@ def form_mut_chain(chain,  mutation_chain):
     ori_sequence = sequence
 
     for i, mut in enumerate(mut_index):
-        
-        if mut not in seq_index: continue
+        if mut not in seq_index:
+            raise MutationMismatchError(f"Position {mut} not found in chain sequence index.")
         index = seq_index.index(mut)
         mask[index] += 2
 
@@ -420,9 +420,24 @@ def form_mut_chain(chain,  mutation_chain):
 
     return ori_sequence, mask, sequence, coords, b_factors
 
+def strip_residues_copy(strct: dict) -> dict:
+    """Return a copy of a complex dict without heavy Biopython Residue objects (for fast mutation prep)."""
+    out = {}
+    for cid, cdata in strct.items():
+        if not isinstance(cdata, dict):
+            continue
+        out[cid] = {k: copy.deepcopy(v) for k, v in cdata.items() if k != "residues"}
+    return out
+
+
 def get_chains_dict(mutation_info, strct):
 
-    cplx_muts = get_mut_pos(mutation_info)  
+    cplx_muts = get_mut_pos(mutation_info)
+    missing_mut_chains = sorted(set(cplx_muts.keys()) - set(strct.keys()))
+    if missing_mut_chains:
+        raise MutationMismatchError(
+            f"Mutation chain(s) {', '.join(missing_mut_chains)} not found in complex chains {list(strct.keys())}."
+        )
 
     pairs = []
     for chain in strct:

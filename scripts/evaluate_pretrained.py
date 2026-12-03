@@ -20,7 +20,7 @@ except Exception:
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from scripts.model import Decoder
-from scripts.process_input import MutationMismatchError, Proteins, completize, get_chains_dict
+from scripts.process_input import MutationMismatchError, Proteins, completize, get_chains_dict, strip_residues_copy
 
 
 def resolve_pdb_path(pdb_dir: str, pdb_id: str) -> str | None:
@@ -156,7 +156,7 @@ def evaluate_dataframe(
                     protein_cache[cache_key] = FileNotFoundError(f"PDB file '{pdb_id}.pdb' not found")
                 else:
                     try:
-                        protein_cache[cache_key] = Proteins(pdb_path, partners)
+                        protein_cache[cache_key] = strip_residues_copy(Proteins(pdb_path, partners).complex)
                     except Exception as exc:
                         protein_cache[cache_key] = exc
 
@@ -175,7 +175,7 @@ def evaluate_dataframe(
                 continue
 
             try:
-                mut_proteins = get_chains_dict(mutation, copy.deepcopy(cached.complex))
+                mut_proteins = get_chains_dict(mutation, copy.deepcopy(cached))
                 if any(len(c['mask']) > l_max for c in mut_proteins):
                     raise ValueError(f"Chain length exceeds L_max ({l_max})")
                 complex_features = completize(mut_proteins, esm=None if esm_mode is None else True)

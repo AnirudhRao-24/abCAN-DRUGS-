@@ -486,19 +486,29 @@ class Decoder(nn.Module):
                 hoS[i, : chain_len - 2] = self.W_esm(repre_oS[i, 1:chain_len-1].to(X.device))
                 hmS[i, : chain_len - 2] = self.W_esm(repre_mS[i, 1:chain_len-1].to(X.device))
 
-        # pad
-        bX = torch.zeros(B*C,self.L_max,4,3).to(X.device)
-        boS = torch.zeros(B*C,self.L_max,self.hidden_size).to(X.device)
-        bmS = torch.zeros(B*C,self.L_max,self.hidden_size).to(X.device)
-        bL = torch.zeros(B*C,self.L_max).to(X.device)
-        bmask = torch.zeros(B*C,self.L_max).to(X.device)
-        bB = torch.zeros(B*C,self.L_max).to(X.device)
+        # Coarsen each non-empty chain first, then pad tightly (preserving >=40 gap for seq_neighbors & RNN decay)
+        blocks_list = [None] * (B * C)
+        max_n = 1
+        for i in range(B * C):
+            if not torch.all(mask[i, :] == 0.0).item():
+                b_i = B_factor[i, :] if B_factor is not None else None
+                results, n = self.make_chain_blocks(X[i, :], hoS[i, :], hmS[i, :], L[i, :], mask[i, :], b_i)
+                blocks_list[i] = (results, n)
+                if n > max_n:
+                    max_n = n
 
-        for i in range(B*C):
-            if not torch.all( mask[i,:] == 0.0).item():
-                b_i = B_factor[i,:] if B_factor is not None else None
-                results, n = self.make_chain_blocks(X[i,:], hoS[i,:], hmS[i,:], L[i,:], mask[i,:], b_i)
-                bX[i,:n,:], boS[i,:n,:], bmS[i,:n,:], bL[i,:n], bmask[i,:n], bB[i,:n] = results
+        pad_L = min(max(self.L_max, max_n), max(max_n + 40, 48))
+        bX = torch.zeros(B*C, pad_L, 4, 3, device=X.device)
+        boS = torch.zeros(B*C, pad_L, self.hidden_size, device=X.device)
+        bmS = torch.zeros(B*C, pad_L, self.hidden_size, device=X.device)
+        bL = torch.zeros(B*C, pad_L, device=X.device)
+        bmask = torch.zeros(B*C, pad_L, device=X.device)
+        bB = torch.zeros(B*C, pad_L, device=X.device)
+
+        for i, item in enumerate(blocks_list):
+            if item is not None:
+                results, n = item
+                bX[i, :n, :], boS[i, :n, :], bmS[i, :n, :], bL[i, :n], bmask[i, :n], bB[i, :n] = results
         bX = bX.reshape(B,C,-1,4,3)      # [B,C,N',4,3]
         boS = boS.reshape(B,-1,self.hidden_size)    # [B,C*N',hidden_size]
         bmS = bmS.reshape(B,-1,self.hidden_size)
