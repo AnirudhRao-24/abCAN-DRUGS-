@@ -2,7 +2,7 @@ import torch
 import argparse
 import sys
 
-from scripts.model import Decoder
+from scripts.model import Decoder, load_torch_file
 from scripts.process_input import *
 
 if __name__ == '__main__':
@@ -18,7 +18,7 @@ if __name__ == '__main__':
     print(f"Using device: {device}")
 
     # Load pre-trained model config
-    ckpt = torch.load(args.load_model, map_location=device)
+    ckpt = load_torch_file(args.load_model, map_location=device)
     config = ckpt['config']
     config_namespace = argparse.Namespace(**config)
     weight = ckpt['model_state']

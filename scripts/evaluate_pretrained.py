@@ -19,7 +19,7 @@ except Exception:
 # Ensure the parent directory is in the python path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-from scripts.model import Decoder
+from scripts.model import Decoder, load_torch_file
 from scripts.process_input import MutationMismatchError, Proteins, completize, get_chains_dict, strip_residues_copy
 
 
@@ -244,7 +244,7 @@ def main():
     print(f"Using device: {device}")
 
     print(f"Loading checkpoint from {args.ckpt}...")
-    ckpt = torch.load(args.ckpt, map_location=device)
+    ckpt = load_torch_file(args.ckpt, map_location=device)
     cfg_dict = dict(ckpt['config'])
     if 'uncertainty_scale' in ckpt and 'uncertainty_scale' not in cfg_dict:
         cfg_dict['uncertainty_scale'] = ckpt['uncertainty_scale']

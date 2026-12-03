@@ -1,3 +1,4 @@
+import inspect
 import torch
 import torch.nn as nn
 import numpy as np
@@ -6,6 +7,14 @@ try:
     import esm
 except ImportError:
     esm = None
+
+
+def load_torch_file(path, map_location="cpu"):
+    """Load a PyTorch checkpoint/cache file safely across PyTorch <2.6 and >=2.6."""
+    kwargs = {"map_location": map_location}
+    if "weights_only" in inspect.signature(torch.load).parameters:
+        kwargs["weights_only"] = False
+    return torch.load(path, **kwargs)
 
 
 def gather_edges(edges, neighbor_idx):

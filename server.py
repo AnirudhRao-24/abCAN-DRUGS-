@@ -33,7 +33,7 @@ from optimize import (
     run_alanine_scan,
 )
 from scripts.developability import assess_developability
-from scripts.model import Decoder
+from scripts.model import Decoder, load_torch_file
 from scripts.process_input import Proteins, parse_chains_info, parse_single_mutation
 
 logging.basicConfig(level=logging.INFO)
@@ -120,7 +120,7 @@ def load_model():
     if MODEL is None:
         if not CKPT_PATH.exists():
             raise FileNotFoundError(f"Checkpoint not found at {CKPT_PATH}")
-        ckpt = torch.load(str(CKPT_PATH), map_location=device)
+        ckpt = load_torch_file(str(CKPT_PATH), map_location=device)
         MODEL_CONFIG = dict(ckpt["config"])
         TRAINING_METADATA = dict(ckpt.get("training_metadata", {}))
         config = argparse.Namespace(**MODEL_CONFIG)

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 from optimize import identify_interface_residues, optimize_position, predict_mutations_batch, run_alanine_scan
 from scripts.developability import assess_developability
 from scripts.evaluate_pretrained import compute_calibration_metrics
-from scripts.model import Decoder
+from scripts.model import Decoder, load_torch_file
 from scripts.process_input import (
     MutationMismatchError,
     Proteins,
@@ -129,7 +129,7 @@ class TestParsingAndEdgeCases(unittest.TestCase):
         try:
             prot = Proteins(pdb_path, "A_B")
             self.assertEqual(identify_interface_residues(prot, "A_B", distance_threshold=5.0), [])
-            ckpt = torch.load("ckpt/pre-trained_model.pt", map_location="cpu")
+            ckpt = load_torch_file("ckpt/pre-trained_model.pt", map_location="cpu")
             model = Decoder(argparse.Namespace(**ckpt["config"]))
             model.eval()
             self.assertEqual(run_alanine_scan(model, prot, "A_B", torch.device("cpu")), [])
@@ -209,7 +209,7 @@ class TestDevelopabilityAndCalibration(unittest.TestCase):
 class TestModelProperties(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        ckpt = torch.load("ckpt/pre-trained_model.pt", map_location="cpu")
+        ckpt = load_torch_file("ckpt/pre-trained_model.pt", map_location="cpu")
         cls.model = Decoder(argparse.Namespace(**ckpt["config"]))
         cls.model.load_state_dict(ckpt["model_state"], strict=False)
         cls.model.eval()

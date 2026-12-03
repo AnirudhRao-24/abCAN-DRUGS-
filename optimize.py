@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 from scripts.developability import assess_developability
-from scripts.model import Decoder
+from scripts.model import Decoder, load_torch_file
 from scripts.process_input import MutationMismatchError, Proteins, alphabet, completize, get_chains_dict, strip_residues_copy
 
 
@@ -215,7 +215,7 @@ if __name__ == '__main__':
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"Using device: {device}")
 
-    ckpt = torch.load(args.load_model, map_location=device)
+    ckpt = load_torch_file(args.load_model, map_location=device)
     config = ckpt['config']
     config_namespace = argparse.Namespace(**config)
     weight = ckpt['model_state']

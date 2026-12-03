@@ -22,7 +22,7 @@ from scripts.evaluate_pretrained import (
     evaluate_dataframe,
     resolve_pdb_path,
 )
-from scripts.model import Decoder
+from scripts.model import Decoder, load_torch_file
 from scripts.process_input import MutationMismatchError, Proteins, completize, get_chains_dict, strip_residues_copy
 
 
@@ -138,7 +138,7 @@ def build_samples(
             raise FileNotFoundError(
                 f"ESM cache index not found at {idx_path}. Run `python scripts/cache_esm.py` first."
             )
-        esm_cache = torch.load(idx_path, map_location='cpu')
+        esm_cache = load_torch_file(idx_path, map_location='cpu')
 
     has_ab_col = 'is_antibody' in df.columns
     protein_cache: dict[tuple[str, str], dict | None] = {}
@@ -336,7 +336,7 @@ def main():
 
     resume_ckpt = None
     if args.resume:
-        resume_ckpt = torch.load(args.resume, map_location=device)
+        resume_ckpt = load_torch_file(args.resume, map_location=device)
         config_dict = dict(resume_ckpt['config'])
         config_dict['L_max'] = max(int(config_dict.get('L_max', 450)), int(args.L_max))
         if args.esm_cache_dir:
@@ -546,7 +546,7 @@ def main():
     pd.DataFrame(history).to_csv(history_csv, index=False)
     print(f"Saved training curve to {history_csv}")
 
-    best_ckpt = torch.load(args.save_path, map_location=device)
+    best_ckpt = load_torch_file(args.save_path, map_location=device)
     model.load_state_dict(best_ckpt['model_state'], strict=False)
     calibrated_scale = 1.0
     if val_samples:

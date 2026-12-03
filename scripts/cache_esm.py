@@ -15,6 +15,7 @@ from tqdm import tqdm
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from scripts.evaluate_pretrained import resolve_pdb_path
+from scripts.model import load_torch_file
 from scripts.process_input import MutationMismatchError, Proteins, get_chains_dict, strip_residues_copy
 
 
@@ -89,7 +90,7 @@ def main():
     print(f"Extracting {args.esm_model} (layer {repr_layer}) for {len(sorted_seqs)} unique sequences on {device}...")
 
     out_path = os.path.join(args.out_dir, 'embeddings_by_seq.pt')
-    embeddings: dict[str, torch.Tensor] = torch.load(out_path, map_location='cpu') if os.path.exists(out_path) else {}
+    embeddings: dict[str, torch.Tensor] = load_torch_file(out_path, map_location='cpu') if os.path.exists(out_path) else {}
 
     with torch.no_grad():
         for seq in tqdm(sorted_seqs, desc="ESM-2"):
