@@ -15,12 +15,13 @@ import {
   HelpCircle,
   Layers,
   Maximize2,
+  Minimize2,
   Moon,
   Plus,
   RotateCw,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   Sun,
   Upload,
   X,
@@ -73,6 +74,17 @@ const extractErrorMessage = (err) => {
   return err?.message || 'Unexpected request error';
 };
 
+const MIN_COMBO_POS = 2;
+const MAX_COMBO_POS = 4;
+
+const parsePosKey = (posKey) => {
+  const idx = (posKey || '').indexOf(':');
+  if (idx <= 0) return null;
+  const chain = posKey.slice(0, idx).trim();
+  const resi = parseInt(posKey.slice(idx + 1), 10);
+  return chain && Number.isFinite(resi) ? { chain, resi } : null;
+};
+
 function App() {
   const [page, setPage] = useState('workbench'); // 'overview' | 'workbench' | 'screening' | 'model' | 'docs'
   const [workflowMode, setWorkflowMode] = useState('single'); // 'single' | 'multi' | 'screen' | 'alanine'
@@ -91,6 +103,7 @@ function App() {
   const [comboAddPos, setComboAddPos] = useState('');
   const [topK, setTopK] = useState(2);
   const [useUncertainty, setUseUncertainty] = useState(false);
+  const activeTargetSelsRef = useRef(null);
 
   // Results, filtering, sorting & history
   const [results, setResults] = useState([]);
@@ -121,10 +134,12 @@ function App() {
   const [showInterfaceFootprint, setShowInterfaceFootprint] = useState(false);
   const [studioLight, setStudioLight] = useState(false);
   const [isSpinning, setIsSpinning] = useState(false);
+  const [resultsExpanded, setResultsExpanded] = useState(false);
 
   const viewerRef = useRef(null);
   const containerRef = useRef(null);
   const fileInputRef = useRef(null);
+  const resultsRef = useRef(null);
 
   const isViewerPage = page === 'workbench' || page === 'screening';
 
@@ -254,6 +269,9 @@ function App() {
 
       if (highlightList && highlightList.length > 0) {
         for (const sel of highlightList) {
+          const matchedAtoms = viewer.selectedAtoms(sel);
+          if (!matchedAtoms || matchedAtoms.length === 0) continue;
+          const anchor = matchedAtoms.find((a) => a.atom === 'CA') || matchedAtoms[0];
           viewer.setStyle(sel, {
             cartoon: { color: studioLight ? '#1d1d1f' : '#ffffff' },
             stick: { radius: 0.25, colorscheme: 'greenCarbon' },
@@ -262,7 +280,9 @@ function App() {
             sphere: { radius: 0.68, color: '#34c759', opacity: 0.8 },
           });
           viewer.addLabel(`${sel.chain}:${sel.resi}`, {
-            position: sel,
+            position: { x: anchor.x, y: anchor.y, z: anchor.z },
+            alignment: 'center',
+            useScreen: false,
             backgroundColor: studioLight ? '#ffffff' : '#1c1c1e',
             backgroundOpacity: 0.9,
             borderColor: '#34c759',
@@ -270,7 +290,7 @@ function App() {
             fontColor: studioLight ? '#1d1d1f' : '#f5f5f7',
             fontSize: 12,
             inFront: true,
-          }, sel);
+          });
         }
       }
 
@@ -288,7 +308,7 @@ function App() {
         });
         viewerRef.current.clear();
         viewerRef.current.addModel(response.data, 'pdb');
-        applyViewerStyle();
+        applyViewerStyle(activeTargetSelsRef.current);
         viewerRef.current.zoomTo();
         viewerRef.current.render();
       } catch (e) {
@@ -332,6 +352,18 @@ function App() {
   }, [isViewerPage, pdbFile, loadPdb, studioLight, isSpinning]);
 
   useEffect(() => {
+    if (!isViewerPage || !containerRef.current || typeof ResizeObserver === 'undefined') return undefined;
+    const obs = new ResizeObserver(() => {
+      if (viewerRef.current) {
+        viewerRef.current.resize();
+        viewerRef.current.render();
+      }
+    });
+    obs.observe(containerRef.current);
+    return () => obs.disconnect();
+  }, [isViewerPage]);
+
+  useEffect(() => {
     if (viewerRef.current) {
       viewerRef.current.setBackgroundColor(studioLight ? 0xeff2f7 : 0x14161c);
       viewerRef.current.render();
@@ -339,19 +371,35 @@ function App() {
   }, [studioLight]);
 
   useEffect(() => {
-    if (!viewerRef.current) return;
     const sels = selectedExplanation
       ? selectedExplanation.mutationStr
           .split(',')
           .map((m) => parseMutationToken(m))
           .filter(Boolean)
           .map((p) => ({ chain: p.chain, resi: p.pos }))
+      : workflowMode === 'single'
+      ? [parsePosKey(singlePos)].filter(Boolean)
+      : workflowMode === 'multi'
+      ? multiPositions.map(parsePosKey).filter(Boolean)
       : null;
+    activeTargetSelsRef.current = sels;
+    if (!viewerRef.current) return;
     const contacts = selectedExplanation
       ? selectedExplanation.contexts.flatMap((c) => c.partner_contacts || [])
       : null;
     applyViewerStyle(sels, contacts);
-  }, [repStyle, colorMode, chainsStr, showContacts, showInterfaceFootprint, selectedExplanation, applyViewerStyle]);
+  }, [
+    repStyle,
+    colorMode,
+    chainsStr,
+    showContacts,
+    showInterfaceFootprint,
+    selectedExplanation,
+    workflowMode,
+    singlePos,
+    multiPositions,
+    applyViewerStyle,
+  ]);
 
   useEffect(() => {
     if (viewerRef.current) {
@@ -386,7 +434,7 @@ function App() {
       for (const r of structureMeta.residues_by_chain[cid] || []) {
         const opt = {
           key: `${cid}:${r.pos}`,
-          label: `${cid}:${r.pos} · ${r.aa}${r.is_interface ? ' ★ Interface' : ''}`,
+          label: `${cid}:${r.pos} · ${r.aa}${r.is_interface ? ' · Interface' : ''}`,
           isInterface: r.is_interface,
         };
         if (r.is_interface) iface.push(opt);
@@ -497,6 +545,9 @@ function App() {
       setErrorMsg(`Upload failed: ${extractErrorMessage(err)}`);
     }
     setLoading(false);
+    setTimeout(() => {
+      resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
   };
 
   const handleFileUpload = async (e) => {
@@ -539,6 +590,9 @@ function App() {
       setErrorMsg(`RCSB fetch failed: ${extractErrorMessage(err)}`);
     }
     setLoading(false);
+    setTimeout(() => {
+      resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
   };
 
   const recordRun = (modeLabel, targetLabel, rows) => {
@@ -650,8 +704,8 @@ function App() {
           recordRun('Single', singlePos, rows);
         }
       } else if (workflowMode === 'multi') {
-        if (multiPositions.length === 0) {
-          setErrorMsg('Select at least one target residue for combinatorial optimization.');
+        if (multiPositions.length < MIN_COMBO_POS || multiPositions.length > MAX_COMBO_POS) {
+          setErrorMsg(`Select between ${MIN_COMBO_POS} and ${MAX_COMBO_POS} target residues for Combo optimization.`);
           setLoading(false);
           return;
         }
@@ -728,6 +782,9 @@ function App() {
       setErrorMsg(`Request failed: ${extractErrorMessage(err)}`);
     }
     setLoading(false);
+    setTimeout(() => {
+      resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
   };
 
   const handleExportCsv = () => {
@@ -763,6 +820,12 @@ function App() {
 
   const openPage = (nextPage, modeOverride = null) => {
     setErrorMsg(null);
+    const nextMode =
+      modeOverride ||
+      (nextPage === 'screening' ? 'screen' : nextPage === 'workbench' && workflowMode === 'screen' ? 'single' : workflowMode);
+    if (nextPage !== page || nextMode !== workflowMode) {
+      setSelectedExplanation(null);
+    }
     setPage(nextPage);
     if (modeOverride) {
       setWorkflowMode(modeOverride);
@@ -874,7 +937,7 @@ function App() {
                   Open Workbench <ArrowRight size={15} />
                 </button>
                 <button className="btn-secondary" onClick={() => openPage('screening', 'screen')}>
-                  <Sparkles size={15} /> Run Interface Screen
+                  <Search size={15} /> Run Interface Screen
                 </button>
               </div>
             </section>
@@ -1116,7 +1179,7 @@ function App() {
               <ul className="docs-list">
                 <li><strong>Structure Selection:</strong> Pick any complex from the dropdown (344+ bundled PDBs) or upload/drop a custom <code>.pdb</code> file.</li>
                 <li><strong>Chain Assignment:</strong> Toggle each detected chain between <code>Ab</code> (Antibody), <code>Ag</code> (Antigen), or <code>Off</code>—interface residues update automatically.</li>
-                <li><strong>Residue Selection:</strong> Choose target sites from the populated Antibody residue list (interface residues within <code>5.0 Å</code> are starred).</li>
+                <li><strong>Residue Selection:</strong> Choose target sites from the populated Antibody residue list (interface residues within <code>5.0 Å</code> are labeled Interface).</li>
                 <li><strong>Alanine Scan:</strong> Mutates every interface residue to Alanine (or Glycine if WT is Ala) to rank energetic binding hotspots.</li>
                 <li><strong>Developability Checks:</strong> Flags introduced unpaired Cys, N-glycosylation (<code>N-X-S/T</code>), deamidation (<code>NG/NS/NT</code>), isomerization (<code>DG/DS</code>), and charge shifts.</li>
               </ul>
@@ -1343,7 +1406,18 @@ function App() {
                   <select
                     className="select-control"
                     value={singlePos}
-                    onChange={(e) => setSinglePos(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSinglePos(val);
+                      setSelectedExplanation(null);
+                      const sel = parsePosKey(val);
+                      if (sel && viewerRef.current) {
+                        const atoms = viewerRef.current.selectedAtoms(sel);
+                        if (atoms && atoms.length > 0) {
+                          viewerRef.current.zoomTo(sel, 250);
+                        }
+                      }
+                    }}
                     disabled={antibodyResidueOptions.all?.length === 0}
                   >
                     {antibodyResidueOptions.iface?.length > 0 && (
@@ -1373,7 +1447,9 @@ function App() {
                   <div className="field-group">
                     <label className="field-label">
                       Selected Positions
-                      <span className="field-hint">{multiPositions.length} sites</span>
+                      <span className="field-hint">
+                        {multiPositions.length}/{MAX_COMBO_POS} sites (min {MIN_COMBO_POS}, max {MAX_COMBO_POS})
+                      </span>
                     </label>
                     <div className="chip-basket">
                       {multiPositions.map((pos) => (
@@ -1381,7 +1457,10 @@ function App() {
                           {pos}
                           <button
                             type="button"
-                            onClick={() => setMultiPositions((prev) => prev.filter((p) => p !== pos))}
+                            onClick={() => {
+                              setMultiPositions((prev) => prev.filter((p) => p !== pos));
+                              setSelectedExplanation(null);
+                            }}
                             aria-label={`Remove ${pos}`}
                           >
                             <X size={11} />
@@ -1393,15 +1472,23 @@ function App() {
                       <select
                         className="select-control"
                         value={comboAddPos}
+                        disabled={multiPositions.length >= MAX_COMBO_POS}
                         onChange={(e) => {
                           const val = e.target.value;
-                          if (val && !multiPositions.includes(val)) {
-                            setMultiPositions((prev) => [...prev, val]);
+                          if (val && !multiPositions.includes(val) && multiPositions.length < MAX_COMBO_POS) {
+                            setMultiPositions((prev) =>
+                              prev.length >= MAX_COMBO_POS || prev.includes(val) ? prev : [...prev, val]
+                            );
+                            setSelectedExplanation(null);
                           }
                           setComboAddPos('');
                         }}
                       >
-                        <option value="">+ Add antibody residue...</option>
+                        <option value="">
+                          {multiPositions.length >= MAX_COMBO_POS
+                            ? `Max ${MAX_COMBO_POS} positions reached`
+                            : '+ Add antibody residue...'}
+                        </option>
                         {antibodyResidueOptions.iface?.length > 0 && (
                           <optgroup label="Interface Residues (≤ 5.0 Å)">
                             {antibodyResidueOptions.iface
@@ -1428,20 +1515,41 @@ function App() {
                       <button
                         type="button"
                         className="btn-secondary btn-compact"
+                        disabled={
+                          multiPositions.length >= MAX_COMBO_POS ||
+                          !(antibodyResidueOptions.all?.some((o) => !multiPositions.includes(o.key)))
+                        }
                         onClick={() => {
                           const next = antibodyResidueOptions.all?.find((o) => !multiPositions.includes(o.key));
-                          if (next) setMultiPositions((prev) => [...prev, next.key]);
+                          if (next && multiPositions.length < MAX_COMBO_POS) {
+                            setMultiPositions((prev) =>
+                              prev.length >= MAX_COMBO_POS || prev.includes(next.key) ? prev : [...prev, next.key]
+                            );
+                            setSelectedExplanation(null);
+                          }
                         }}
-                        title="Add next interface residue"
+                        title={
+                          multiPositions.length >= MAX_COMBO_POS
+                            ? `Maximum ${MAX_COMBO_POS} positions in Combo mode`
+                            : 'Add next interface residue'
+                        }
                       >
                         <Plus size={14} strokeWidth={1.8} />
                       </button>
                     </div>
+                    {multiPositions.length < MIN_COMBO_POS && (
+                      <div style={{ fontSize: '0.74rem', color: 'var(--warning, #d97706)', marginTop: '0.35rem' }}>
+                        Select at least {MIN_COMBO_POS} positions to run Combo mode (max {MAX_COMBO_POS}).
+                      </div>
+                    )}
                   </div>
 
                   <div className="field-group">
                     <label className="field-label">
-                      Top-K per site <span className="field-hint">Cartesian combinations</span>
+                      Top-K per site{' '}
+                      <span className="field-hint">
+                        Cartesian ({multiPositions.length > 0 ? Math.pow(topK, multiPositions.length) : 0} combos)
+                      </span>
                     </label>
                     <div className="topk-pills">
                       {[2, 3, 4].map((k) => (
@@ -1490,8 +1598,16 @@ function App() {
                 </button>
               </div>
 
-              <button className="btn-primary btn-full" onClick={handleRunAnalysis} disabled={loading}>
-                {loading ? <Activity className="animate-spin" size={15} /> : <Sparkles size={15} />}
+              <button
+                className="btn-primary btn-full"
+                onClick={handleRunAnalysis}
+                disabled={
+                  loading ||
+                  (workflowMode === 'multi' &&
+                    (multiPositions.length < MIN_COMBO_POS || multiPositions.length > MAX_COMBO_POS))
+                }
+              >
+                {loading ? <Activity className="animate-spin" size={15} /> : <Search size={15} />}
                 {loading
                   ? workflowMode === 'screen'
                     ? 'Screening Interface...'
@@ -1526,8 +1642,10 @@ function App() {
                 </div>
               )}
             </div>
+          </aside>
 
-            {/* Results Pane */}
+          {/* Dedicated Full-Height Results Panel */}
+          <section ref={resultsRef} className={`results-rail ${resultsExpanded ? 'expanded' : ''}`}>
             <div className="results-pane">
               {summaryKpis && (
                 <div className="kpi-strip">
@@ -1554,21 +1672,32 @@ function App() {
                     <span>Candidates</span>
                     <span className="count-badge">{activeRows.length}</span>
                   </div>
-                  {runHistory.length > 0 && (
-                    <select
-                      className="history-select"
-                      value=""
-                      onChange={(e) => e.target.value && handleLoadHistoryRun(e.target.value)}
-                      title="Restore a previous run from this session"
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    {runHistory.length > 0 && (
+                      <select
+                        className="history-select"
+                        value=""
+                        onChange={(e) => e.target.value && handleLoadHistoryRun(e.target.value)}
+                        title="Restore a previous run from this session"
+                      >
+                        <option value="">History ({runHistory.length})</option>
+                        {runHistory.map((h) => (
+                          <option key={h.id} value={h.id}>
+                            {h.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      onClick={() => setResultsExpanded((v) => !v)}
+                      title={resultsExpanded ? 'Compact results panel' : 'Expand results panel'}
                     >
-                      <option value="">History ({runHistory.length})</option>
-                      {runHistory.map((h) => (
-                        <option key={h.id} value={h.id}>
-                          {h.label}
-                        </option>
-                      ))}
-                    </select>
-                  )}
+                      {resultsExpanded ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
+                      {resultsExpanded ? 'Compact' : 'Expand'}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="toolbar-row">
@@ -1623,8 +1752,9 @@ function App() {
                       <tr>
                         <th style={{ width: '34px' }}>#</th>
                         <th>Mutation</th>
+                        {resultsExpanded && <th style={{ width: '115px' }}>Effect</th>}
                         <th style={{ width: '64px', textAlign: 'right' }}>Score</th>
-                        <th style={{ width: '76px', textAlign: 'right' }}>ΔΔG</th>
+                        <th style={{ width: '82px', textAlign: 'right' }}>ΔΔG</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1633,6 +1763,7 @@ function App() {
                         const pct = Math.min(100, Math.round((Math.abs(r.ddg) / maxAbsDdg) * 100));
                         const isSelected = selectedExplanation?.mutationStr === r.mutation;
                         const risk = r.developability?.risk_level;
+                        const interp = getInterpretation(r.ddg);
                         return (
                           <tr
                             key={`${r.mutation}-${i}`}
@@ -1652,6 +1783,16 @@ function App() {
                               )}
                               {r.position && <span className="pos-sub">{r.position}</span>}
                             </td>
+                            {resultsExpanded && (
+                              <td>
+                                <span
+                                  className="interp-badge"
+                                  style={{ color: interp.color, background: interp.bg, fontSize: '0.66rem', padding: '0.14rem 0.45rem' }}
+                                >
+                                  {interp.label}
+                                </span>
+                              </td>
+                            )}
                             <td style={{ textAlign: 'right' }}>
                               <span className="ddg-bar-wrap">
                                 <span
@@ -1681,7 +1822,7 @@ function App() {
                 )}
               </div>
             </div>
-          </aside>
+          </section>
 
           {/* Right 3D Structural Viewport */}
           <div className="viewport-wrapper">

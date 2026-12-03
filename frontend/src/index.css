@@ -473,18 +473,37 @@ body,
 }
 
 .inspector-rail {
-  width: 416px;
-  min-width: 360px;
-  max-width: 440px;
+  width: 345px;
+  min-width: 300px;
+  max-width: 370px;
   background: var(--bg-window);
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 0.75rem 0.45rem 0.75rem 0.75rem;
+  padding: 0.75rem 0.35rem 0.75rem 0.75rem;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   z-index: 10;
+}
+
+.results-rail {
+  width: 385px;
+  min-width: 330px;
+  max-width: 440px;
+  background: var(--bg-window);
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem 0.35rem;
+  min-height: 0;
+  z-index: 9;
+  transition: width 0.2s ease, min-width 0.2s ease, max-width 0.2s ease;
+}
+
+.results-rail.expanded {
+  width: 560px;
+  min-width: 460px;
+  max-width: 660px;
 }
 
 /* Inset-Grouped Apple Card */
@@ -820,7 +839,8 @@ body,
 /* Results Card */
 .results-pane {
   flex: 1;
-  min-height: 250px;
+  min-height: 0;
+  height: 100%;
   background: var(--bg-surface);
   border-radius: 12px;
   box-shadow: var(--shadow-card);
@@ -1583,22 +1603,43 @@ body,
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1220px) {
+  .inspector-rail {
+    width: 300px;
+    min-width: 270px;
+  }
+  .results-rail {
+    width: 330px;
+    min-width: 290px;
+  }
+  .results-rail.expanded {
+    width: 460px;
+    min-width: 360px;
+  }
+}
+
+@media (max-width: 960px) {
   .capability-grid {
     grid-template-columns: 1fr;
   }
   .workbench {
     flex-direction: column;
+    overflow-y: auto;
   }
-  .inspector-rail {
+  .inspector-rail,
+  .results-rail,
+  .results-rail.expanded {
     width: 100%;
     max-width: none;
     min-width: 0;
-    max-height: 52vh;
-    padding: 0.65rem;
+    padding: 0.65rem 0.65rem 0;
+  }
+  .results-rail {
+    min-height: 380px;
   }
   .viewport-wrapper {
-    padding: 0 0.65rem 0.65rem;
+    min-height: 420px;
+    padding: 0.65rem;
   }
   .hud-top-left.with-popover {
     display: none;
