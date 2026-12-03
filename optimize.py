@@ -49,7 +49,8 @@ def _run_model_batch(model, feature_list, device, batch_size=32, mc_samples=1):
 
     arr = np.asarray(all_pass_preds, dtype=np.float64)
     means = arr.mean(axis=0).tolist()
-    stds = arr.std(axis=0).tolist() if mc_passes > 1 else None
+    scale = float(getattr(model, "uncertainty_scale", 1.0))
+    stds = (arr.std(axis=0) * scale).tolist() if mc_passes > 1 else None
     return means, stds
 
 

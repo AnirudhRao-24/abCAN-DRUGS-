@@ -26,7 +26,7 @@ import {
   X,
 } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000';
+const API_BASE = import.meta.env.VITE_API_BASE || (import.meta.env.DEV ? 'http://localhost:8000' : '');
 
 const getInterpretation = (ddg) => {
   if (ddg === undefined || ddg === null) {
@@ -111,6 +111,8 @@ function App() {
   const [health, setHealth] = useState(null);
   const [modelInfo, setModelInfo] = useState(null);
   const [benchmarks, setBenchmarks] = useState(null);
+  const [benchmarkSplit, setBenchmarkSplit] = useState('m305');
+  const [rcsbId, setRcsbId] = useState('');
 
   // 3Dmol viewer state
   const [repStyle, setRepStyle] = useState('cartoon'); // 'cartoon' | 'stick' | 'surface'
@@ -508,6 +510,35 @@ function App() {
     setDragOver(false);
     const file = e.dataTransfer?.files?.[0];
     if (file) await uploadPdbFile(file);
+  };
+
+  const handleFetchRcsb = async () => {
+    const cleanId = rcsbId.trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(cleanId)) {
+      setErrorMsg('Enter a valid 4-character RCSB PDB ID (e.g. 1CZ8).');
+      return;
+    }
+    setLoading(true);
+    setErrorMsg(null);
+    setSelectedExplanation(null);
+    setResults([]);
+    setScreenResults([]);
+    setAlanineResults([]);
+    try {
+      const res = await axios.post(`${API_BASE}/fetch-pdb`, { pdb_id: cleanId });
+      if (res.data.error) {
+        setErrorMsg(`RCSB fetch error: ${res.data.error}`);
+      } else {
+        setRcsbId('');
+        setPdbFile(res.data.filename);
+        await fetchStructures();
+        await inspectStructure(res.data.filename, res.data.chains);
+        await loadPdb(res.data.filename);
+      }
+    } catch (err) {
+      setErrorMsg(`RCSB fetch failed: ${extractErrorMessage(err)}`);
+    }
+    setLoading(false);
   };
 
   const recordRun = (modeLabel, targetLabel, rows) => {
@@ -923,53 +954,86 @@ function App() {
               </div>
             </section>
 
-            {benchmarks?.available && benchmarks.summary?.metrics && (
+            {benchmarks?.available && (() => {
+              const availableSplits = [
+                { id: 'm305', label: 'M305 Antibodies' },
+                { id: 'antibody_test', label: 'Unseen Antibodies' },
+                { id: 'test', label: 'Unseen General Proteins' },
+              ].filter((s) => benchmarks.splits?.[s.id]?.summary?.metrics);
+              const activeEntry =
+                benchmarks.splits?.[benchmarkSplit] ||
+                (availableSplits[0] ? benchmarks.splits[availableSplits[0].id] : null) || {
+                  summary: benchmarks.summary,
+                  points: benchmarks.points,
+                };
+              const activeSummary = activeEntry?.summary;
+              const activePoints = activeEntry?.points || [];
+              if (!activeSummary?.metrics) return null;
+
+              return (
               <section className="docs-card bench-card">
-                <h2>
-                  Benchmark Validation ({benchmarks.summary.evaluated}/{benchmarks.summary.total_rows} samples · {benchmarks.summary.csv || 'Benchmark'})
-                </h2>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem', marginBottom: '0.75rem' }}>
+                  <h2 style={{ margin: 0 }}>
+                    Benchmark Validation ({activeSummary.evaluated}/{activeSummary.total_rows} samples · {activeSummary.csv || 'Benchmark'})
+                  </h2>
+                  {availableSplits.length > 1 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                      {availableSplits.map((sp) => (
+                        <button
+                          key={sp.id}
+                          type="button"
+                          className={`btn-secondary btn-compact ${benchmarkSplit === sp.id ? 'active-chip' : ''}`}
+                          style={benchmarkSplit === sp.id ? { borderColor: 'var(--apple-blue)', color: 'var(--apple-blue)', fontWeight: 600 } : undefined}
+                          onClick={() => setBenchmarkSplit(sp.id)}
+                        >
+                          {sp.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <div className="bench-metrics-grid">
                   <div className="bench-metric-tile">
                     <div className="kpi-label">Pearson (PCC)</div>
                     <div className="bench-metric-val" style={{ color: 'var(--apple-blue)' }}>
-                      {benchmarks.summary.metrics.pcc.toFixed(3)}
+                      {activeSummary.metrics.pcc.toFixed(3)}
                     </div>
                   </div>
                   <div className="bench-metric-tile">
                     <div className="kpi-label">Spearman ρ</div>
-                    <div className="bench-metric-val">{benchmarks.summary.metrics.spearman.toFixed(3)}</div>
+                    <div className="bench-metric-val">{activeSummary.metrics.spearman.toFixed(3)}</div>
                   </div>
                   <div className="bench-metric-tile">
                     <div className="kpi-label">RMSE (kcal/mol)</div>
-                    <div className="bench-metric-val">{benchmarks.summary.metrics.rmse.toFixed(3)}</div>
+                    <div className="bench-metric-val">{activeSummary.metrics.rmse.toFixed(3)}</div>
                   </div>
                   <div className="bench-metric-tile">
                     <div className="kpi-label">MAE (kcal/mol)</div>
-                    <div className="bench-metric-val">{benchmarks.summary.metrics.mae.toFixed(3)}</div>
+                    <div className="bench-metric-val">{activeSummary.metrics.mae.toFixed(3)}</div>
                   </div>
                   <div className="bench-metric-tile">
                     <div className="kpi-label">R²</div>
-                    <div className="bench-metric-val">{benchmarks.summary.metrics.r2.toFixed(3)}</div>
+                    <div className="bench-metric-val">{activeSummary.metrics.r2.toFixed(3)}</div>
                   </div>
                 </div>
 
-                {benchmarks.summary.skip_reasons && Object.keys(benchmarks.summary.skip_reasons).length > 0 && (
+                {activeSummary.skip_reasons && Object.keys(activeSummary.skip_reasons).length > 0 && (
                   <div style={{ marginBottom: '0.85rem', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                    <strong>Skipped rows ({benchmarks.summary.skipped}):</strong>{' '}
-                    {Object.entries(benchmarks.summary.skip_reasons).map(([k, v]) => `${k}: ${v}`).join(' · ')}
+                    <strong>Skipped rows ({activeSummary.skipped}):</strong>{' '}
+                    {Object.entries(activeSummary.skip_reasons).map(([k, v]) => `${k}: ${v}`).join(' · ')}
                   </div>
                 )}
 
-                {benchmarks.summary.calibration && (
+                {activeSummary.calibration && (
                   <div style={{ marginBottom: '0.95rem' }}>
                     <div className="field-label" style={{ marginBottom: '0.45rem' }}>
-                      <span>MC-Dropout Calibration ({benchmarks.summary.mc_samples}× passes)</span>
+                      <span>MC-Dropout Calibration ({activeSummary.mc_samples}× passes)</span>
                       <span className="field-hint">
-                        r(σ, |err|) = {benchmarks.summary.calibration.uncertainty_abs_error_pcc ?? 'N/A'} · ρ = {benchmarks.summary.calibration.uncertainty_abs_error_spearman ?? 'N/A'} · 1σ cov = {Math.round((benchmarks.summary.calibration.coverage_1sigma || 0) * 100)}%
+                        r(σ, |err|) = {activeSummary.calibration.uncertainty_abs_error_pcc ?? 'N/A'} · ρ = {activeSummary.calibration.uncertainty_abs_error_spearman ?? 'N/A'} · 1σ cov = {Math.round((activeSummary.calibration.coverage_1sigma || 0) * 100)}%
                       </span>
                     </div>
                     <div className="bench-metrics-grid">
-                      {(benchmarks.summary.calibration.tertiles || []).map((t) => (
+                      {(activeSummary.calibration.tertiles || []).map((t) => (
                         <div className="bench-metric-tile" key={t.bin}>
                           <div className="kpi-label">{t.bin} (n={t.count})</div>
                           <div className="bench-metric-val" style={{ fontSize: '0.92rem' }}>
@@ -981,8 +1045,8 @@ function App() {
                   </div>
                 )}
 
-                {benchmarks.points?.length > 0 && (() => {
-                  const pts = benchmarks.points;
+                {activePoints.length > 0 && (() => {
+                  const pts = activePoints;
                   const vals = pts.flatMap((p) => [p.true, p.pred]);
                   const minV = Math.floor(Math.min(...vals, -2));
                   const maxV = Math.ceil(Math.max(...vals, 4));
@@ -1040,7 +1104,8 @@ function App() {
                   );
                 })()}
               </section>
-            )}
+              );
+            })()}
           </div>
         </main>
       ) : page === 'docs' ? (
@@ -1162,6 +1227,28 @@ function App() {
                     title="Upload custom .pdb file"
                   >
                     <Upload size={14} strokeWidth={1.8} />
+                  </button>
+                </div>
+                <div className="file-picker-row" style={{ marginTop: '0.45rem' }}>
+                  <input
+                    type="text"
+                    className="text-input mono"
+                    value={rcsbId}
+                    onChange={(e) => setRcsbId(e.target.value.toUpperCase())}
+                    onKeyDown={(e) => e.key === 'Enter' && handleFetchRcsb()}
+                    placeholder="Fetch RCSB ID (e.g. 1CZ8)"
+                    maxLength={4}
+                    disabled={loading || inspecting}
+                    aria-label="RCSB PDB ID"
+                  />
+                  <button
+                    type="button"
+                    className="btn-secondary btn-compact"
+                    onClick={handleFetchRcsb}
+                    disabled={loading || inspecting || rcsbId.trim().length !== 4}
+                    title="Download PDB from RCSB"
+                  >
+                    <Download size={14} strokeWidth={1.8} />
                   </button>
                 </div>
               </div>

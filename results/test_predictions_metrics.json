@@ -9,40 +9,40 @@
     "exceeds_l_max": 28
   },
   "metrics": {
-    "pcc": 0.37052796798975574,
-    "spearman": 0.33070613311875197,
-    "rmse": 1.824661502297661,
-    "mae": 1.0520664976139207,
-    "r2": 0.008052888705792904
+    "pcc": 0.3689534943916111,
+    "spearman": 0.3332730126397294,
+    "rmse": 1.8254138205280266,
+    "mae": 1.0542755688863836,
+    "r2": 0.007234749299631971
   },
   "calibration": {
-    "uncertainty_abs_error_pcc": -0.1411,
-    "uncertainty_abs_error_spearman": -0.1055,
-    "coverage_1sigma": 0.0917,
-    "coverage_2sigma": 0.1939,
-    "mean_normalized_error_z": 16.4532,
+    "uncertainty_abs_error_pcc": -0.1207,
+    "uncertainty_abs_error_spearman": -0.1083,
+    "coverage_1sigma": 0.792,
+    "coverage_2sigma": 0.9107,
+    "mean_normalized_error_z": 0.794,
     "high_uncertainty_has_higher_mae": false,
     "tertiles": [
       {
         "bin": "Low Uncertainty",
         "count": 284,
-        "mean_std": 0.0463,
-        "mae": 1.2261,
-        "rmse": 2.1211
+        "mean_std": 0.9608,
+        "mae": 1.2492,
+        "rmse": 2.1386
       },
       {
         "bin": "Medium Uncertainty",
         "count": 284,
-        "mean_std": 0.0811,
-        "mae": 1.1811,
-        "rmse": 2.0647
+        "mean_std": 1.7876,
+        "mae": 1.1137,
+        "rmse": 1.9778
       },
       {
         "bin": "High Uncertainty",
         "count": 283,
-        "mean_std": 0.1366,
-        "mae": 0.7479,
-        "rmse": 1.1041
+        "mean_std": 2.9361,
+        "mae": 0.799,
+        "rmse": 1.2267
       }
     ]
   }

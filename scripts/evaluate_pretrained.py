@@ -209,7 +209,8 @@ def evaluate_dataframe(
                     'Abs_Error': abs(ddg_true - pred_mean),
                 }
                 if mc_passes > 1:
-                    row_rec['Pred_std'] = float(np.std(preds))
+                    scale = float(getattr(model, 'uncertainty_scale', 1.0))
+                    row_rec['Pred_std'] = float(np.std(preds)) * scale
                 records.append(row_rec)
             except Exception as exc:
                 reason = _classify_skip_reason(exc)
@@ -244,10 +245,14 @@ def main():
 
     print(f"Loading checkpoint from {args.ckpt}...")
     ckpt = torch.load(args.ckpt, map_location=device)
-    config = argparse.Namespace(**ckpt['config'])
+    cfg_dict = dict(ckpt['config'])
+    if 'uncertainty_scale' in ckpt and 'uncertainty_scale' not in cfg_dict:
+        cfg_dict['uncertainty_scale'] = ckpt['uncertainty_scale']
+    config = argparse.Namespace(**cfg_dict)
 
     model = Decoder(config).to(device)
     model.load_state_dict(ckpt['model_state'], strict=False)
+    model.uncertainty_scale = float(ckpt.get('uncertainty_scale', cfg_dict.get('uncertainty_scale', 1.0)))
     model.eval()
 
     print(f"Loading evaluation dataset from {args.csv}...")

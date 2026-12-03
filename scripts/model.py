@@ -344,6 +344,8 @@ class Decoder(nn.Module):
         super(Decoder, self).__init__()
 
         self.esm = args.esm
+        self.esm_dim = int(getattr(args, 'esm_dim', 1280))
+        self.uncertainty_scale = float(getattr(args, 'uncertainty_scale', 1.0))
         self.W_s = nn.Embedding(args.vocab_size, args.hidden_size)      # Initialize the sequuence encoding layer
         self.k_neighbors = args.k_neighbors
         self.block_size = args.block_size
@@ -351,7 +353,13 @@ class Decoder(nn.Module):
         self.dropout = args.dropout
         self.L_max = args.L_max
 
-        if self.esm != None:
+        if self.esm == 'cached':
+            self.W_esm = nn.Sequential(
+                    nn.Linear(self.esm_dim, self.hidden_size),
+                    nn.ReLU(),
+                    nn.Dropout(self.dropout)
+            )
+        elif self.esm != None:
             if esm is None:
                 raise ImportError("fair-esm is required when config.esm is enabled. Install it via `pip install fair-esm`.")
             torch.hub.set_dir('./model/esm')    # esm
@@ -469,6 +477,9 @@ class Decoder(nn.Module):
         if self.esm == None:
             hoS = self.W_s(oS).view(-1, N, self.hidden_size)      # [B*C,N,hidden_size]
             hmS = self.W_s(mS).view(-1, N, self.hidden_size)
+        elif self.esm == 'cached' and oS.dim() == 4:
+            hoS = self.W_esm(oS.reshape(-1, N, self.esm_dim)) * mask.unsqueeze(-1)
+            hmS = self.W_esm(mS.reshape(-1, N, self.esm_dim)) * mask.unsqueeze(-1)
         else:
             seq_lens = (oS != self.alphabet.padding_idx).sum(2).view(-1)
             repre_oS = torch.zeros([oS.size(0)*oS.size(1), oS.size(2), 1280], dtype=torch.float32)

@@ -1,0 +1,10 @@
+.git/
+__pycache__/
+*.pyc
+frontend/node_modules/
+frontend/dist/
+uploads/
+data/external/
+data/cleaned_pdbs/
+data/cleaned_splits/
+data/esm_cache/

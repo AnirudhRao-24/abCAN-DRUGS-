@@ -11,11 +11,14 @@ import shutil
 import tempfile
 import threading
 from typing import List, Optional
+import urllib.error
+import urllib.request
 import uuid
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 import pandas as pd
 import torch
@@ -123,8 +126,9 @@ def load_model():
         config = argparse.Namespace(**MODEL_CONFIG)
         MODEL = Decoder(config).to(device)
         MODEL.load_state_dict(ckpt["model_state"], strict=False)
+        MODEL.uncertainty_scale = float(ckpt.get("uncertainty_scale", MODEL_CONFIG.get("uncertainty_scale", 1.0)))
         MODEL.eval()
-        logger.info("Loaded abCAN model from %s on %s", CKPT_PATH, device)
+        logger.info("Loaded abCAN model from %s on %s (uncertainty_scale=%.4f)", CKPT_PATH, device, MODEL.uncertainty_scale)
 
 
 def _load_pdb_presets():
@@ -269,11 +273,12 @@ def _load_benchmark_entry(stem: str):
 
 @app.get("/benchmarks")
 def get_benchmarks():
-    """Return saved held-out test and M305 benchmark metrics, skip reasons, and MC calibration."""
+    """Return saved M305, unseen antibody holdout, and general test metrics & calibration."""
     try:
-        test_entry = _load_benchmark_entry("test_predictions")
         m305_entry = _load_benchmark_entry("m305_predictions")
-        primary = test_entry or m305_entry
+        ab_test_entry = _load_benchmark_entry("ab_test_predictions") or _load_benchmark_entry("improved_ab_test")
+        test_entry = _load_benchmark_entry("test_predictions")
+        primary = m305_entry or ab_test_entry or test_entry
         if primary is None:
             return {"available": False}
         return {
@@ -281,12 +286,67 @@ def get_benchmarks():
             "summary": primary["summary"],
             "points": primary["points"],
             "splits": {
-                "test": test_entry,
                 "m305": m305_entry,
+                "antibody_test": ab_test_entry,
+                "test": test_entry,
             },
         }
     except Exception as exc:
         return {"available": False, "error": str(exc)}
+
+
+def _infer_default_chains_from_bytes(raw_bytes: bytes, pdb_key: str, requested_chains: Optional[str]) -> str:
+    """Resolve valid partner chain assignment (e.g. 'HL_A' or first_second) for raw PDB bytes."""
+    if requested_chains and "_" in requested_chains.strip():
+        return requested_chains.strip()
+    if pdb_key.lower() in PDB_PRESETS:
+        return PDB_PRESETS[pdb_key.lower()]
+
+    chains_found = []
+    seen = set()
+    for line in raw_bytes.decode("utf-8", errors="ignore").splitlines():
+        if line.startswith("ATOM  ") and len(line) > 21:
+            ch = line[21].strip() or "A"
+            if ch not in seen:
+                seen.add(ch)
+                chains_found.append(ch)
+    if len(chains_found) >= 2:
+        return f"{chains_found[0]}_{chains_found[1]}"
+    return "A_B"
+
+
+def _stage_validated_pdb(safe_name: str, raw_bytes: bytes, chains: str) -> dict:
+    """Validate, parse, atomically stage into UPLOAD_DIR, and cache a PDB file."""
+    validate_pdb_bytes(raw_bytes)
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    file_path = UPLOAD_DIR / safe_name
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=UPLOAD_DIR, delete=False, suffix=".tmp") as tmp:
+            tmp.write(raw_bytes)
+            tmp_path = Path(tmp.name)
+
+        protein = Proteins(str(tmp_path), chains)
+        os.replace(str(tmp_path), str(file_path))
+        tmp_path = None
+
+        with CACHE_LOCK:
+            stale_keys = [k for k in PROTEINS_OBJ_CACHE if k[0] == safe_name]
+            for k in stale_keys:
+                del PROTEINS_OBJ_CACHE[k]
+            cache_key = (safe_name, chains)
+            PROTEINS_OBJ_CACHE[cache_key] = protein
+            PROTEINS_OBJ_CACHE.move_to_end(cache_key)
+            LAST_CHAINS_BY_FILE[safe_name] = chains
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+
+    return {
+        "filename": safe_name,
+        "chains": chains,
+        "size_bytes": len(raw_bytes),
+    }
 
 
 @app.post("/upload")
@@ -297,7 +357,6 @@ def upload_pdb(file: UploadFile = File(...), chains: str = Form("A_B")):
     except ValueError as exc:
         return {"error": str(exc)}
 
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     chunks = []
     total_size = 0
     while True:
@@ -313,43 +372,56 @@ def upload_pdb(file: UploadFile = File(...), chains: str = Form("A_B")):
         chunks.append(chunk)
 
     raw_bytes = b"".join(chunks)
-    validate_pdb_bytes(raw_bytes)
-
-    file_path = UPLOAD_DIR / safe_name
-    tmp_path = None
     try:
-        with tempfile.NamedTemporaryFile(dir=UPLOAD_DIR, delete=False, suffix=".tmp") as tmp:
-            tmp.write(raw_bytes)
-            tmp_path = Path(tmp.name)
-
-        # Parse & validate structure from temp file before committing to UPLOAD_DIR
-        protein = Proteins(str(tmp_path), chains.strip())
-        os.replace(str(tmp_path), str(file_path))
-        tmp_path = None
-
-        with CACHE_LOCK:
-            stale_keys = [k for k in PROTEINS_OBJ_CACHE if k[0] == safe_name]
-            for k in stale_keys:
-                del PROTEINS_OBJ_CACHE[k]
-            cache_key = (safe_name, chains.strip())
-            PROTEINS_OBJ_CACHE[cache_key] = protein
-            PROTEINS_OBJ_CACHE.move_to_end(cache_key)
-            LAST_CHAINS_BY_FILE[safe_name] = chains.strip()
+        staged = _stage_validated_pdb(safe_name, raw_bytes, chains.strip())
     except HTTPException:
         raise
     except Exception as exc:
         logger.exception("Failed to upload/parse %s", safe_name)
         return {"error": str(exc)}
-    finally:
-        if tmp_path is not None and tmp_path.exists():
-            tmp_path.unlink(missing_ok=True)
 
-    return {
-        "filename": safe_name,
-        "chains": chains.strip(),
-        "size_bytes": total_size,
-        "message": "Uploaded and parsed successfully",
-    }
+    return {**staged, "message": "Uploaded and parsed successfully"}
+
+
+class FetchPdbRequest(BaseModel):
+    pdb_id: str
+    chains: Optional[str] = None
+
+
+@app.post("/fetch-pdb")
+def fetch_rcsb_pdb(req: FetchPdbRequest):
+    """Fetch a wild-type PDB directly from RCSB by 4-character PDB ID and stage it."""
+    pdb_id = req.pdb_id.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{4}", pdb_id):
+        raise HTTPException(status_code=400, detail="PDB ID must be exactly 4 alphanumeric characters (e.g. 1CZ8).")
+
+    url = f"https://files.rcsb.org/download/{pdb_id}.pdb"
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "abCAN-DRUGS/1.0"})
+        with urllib.request.urlopen(request, timeout=15) as resp:
+            raw_bytes = resp.read(MAX_UPLOAD_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(status_code=404 if exc.code == 404 else 502, detail=f"RCSB returned HTTP {exc.code} for {pdb_id}.")
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to download {pdb_id} from RCSB: {exc}")
+
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"RCSB structure exceeds maximum allowed size of {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
+        )
+
+    safe_name = f"{pdb_id.lower()}.pdb"
+    effective_chains = _infer_default_chains_from_bytes(raw_bytes, pdb_id, req.chains)
+    try:
+        parse_chains_info(effective_chains)
+        staged = _stage_validated_pdb(safe_name, raw_bytes, effective_chains)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        return {"error": str(exc)}
+
+    return {**staged, "pdb_id": pdb_id, "message": f"Fetched {pdb_id} from RCSB and parsed successfully"}
 
 
 @app.get("/structures")
@@ -744,6 +816,23 @@ def explain_prediction(req: ExplainRequest):
         raise
     except Exception as exc:
         return {"error": str(exc)}
+
+
+FRONTEND_DIST_DIR = Path(__file__).resolve().parent / "frontend" / "dist"
+if (FRONTEND_DIST_DIR / "index.html").is_file():
+    if (FRONTEND_DIST_DIR / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST_DIR / "assets")), name="frontend-assets")
+
+    @app.get("/", include_in_schema=False)
+    def serve_frontend_index():
+        return FileResponse(str(FRONTEND_DIST_DIR / "index.html"))
+
+    @app.get("/favicon.svg", include_in_schema=False)
+    def serve_frontend_favicon():
+        icon = FRONTEND_DIST_DIR / "favicon.svg"
+        if not icon.is_file():
+            raise HTTPException(status_code=404, detail="Favicon not found.")
+        return FileResponse(str(icon))
 
 
 if __name__ == "__main__":

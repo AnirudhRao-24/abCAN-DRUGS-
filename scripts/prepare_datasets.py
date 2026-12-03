@@ -1,4 +1,6 @@
+import argparse
 import copy
+from difflib import SequenceMatcher
 import math
 import os
 import random
@@ -77,7 +79,96 @@ def _validate_row(protein_cache: dict, pdb_path: str, partners: str, mut_candida
     return None
 
 
+def _chain_sequences_for_pdb(pdb_path: str) -> list[str]:
+    """Extract standard chain amino-acid sequences from a PDB using Proteins helper."""
+    try:
+        prot = Proteins(pdb_path, "A_B")
+        return [v["sequence"] for v in prot.complex.values() if v.get("sequence")]
+    except Exception:
+        # Fallback fast CA sequence extraction across all chains
+        aa3to1 = {
+            "ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C",
+            "GLN": "Q", "GLU": "E", "GLY": "G", "HIS": "H", "ILE": "I",
+            "LEU": "L", "LYS": "K", "MET": "M", "PHE": "F", "PRO": "P",
+            "SER": "S", "THR": "T", "TRP": "W", "TYR": "Y", "VAL": "V",
+        }
+        seqs: dict[str, list[str]] = {}
+        seen: set[tuple[str, str]] = set()
+        with open(pdb_path, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.startswith("ATOM  ") and line[12:16].strip() == "CA":
+                    ch = line[21].strip() or "A"
+                    res_id = line[22:27]
+                    if (ch, res_id) in seen:
+                        continue
+                    seen.add((ch, res_id))
+                    seqs.setdefault(ch, []).append(aa3to1.get(line[17:20].strip(), "X"))
+        return ["".join(v) for v in seqs.values() if v]
+
+
+def cluster_pdbs_by_sequence_identity(pdbs: list[str], out_pdb_dir: str, threshold: float = 0.80) -> list[list[str]]:
+    """Group PDBs into homologous clusters if any chain pair shares >= `threshold` sequence identity."""
+    seqs_by_pdb: dict[str, list[str]] = {}
+    kmers_by_pdb: dict[str, set[str]] = {}
+    for p in pdbs:
+        pdb_path = os.path.join(out_pdb_dir, f"{p}.pdb")
+        seqs = _chain_sequences_for_pdb(pdb_path) if os.path.exists(pdb_path) else []
+        seqs_by_pdb[p] = seqs
+        kmers = set()
+        for s in seqs:
+            for i in range(max(0, len(s) - 4)):
+                kmers.add(s[i:i + 5])
+        kmers_by_pdb[p] = kmers
+
+    parent = {p: p for p in pdbs}
+
+    def find(x: str) -> str:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a: str, b: str) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    n = len(pdbs)
+    for i in range(n):
+        pi = pdbs[i]
+        ki = kmers_by_pdb[pi]
+        if not ki:
+            continue
+        for j in range(i + 1, n):
+            pj = pdbs[j]
+            if find(pi) == find(pj):
+                continue
+            kj = kmers_by_pdb[pj]
+            if not kj or len(ki & kj) < 4:
+                continue
+            matched = False
+            for sa in seqs_by_pdb[pi]:
+                for sb in seqs_by_pdb[pj]:
+                    if min(len(sa), len(sb)) / max(1, max(len(sa), len(sb))) < threshold:
+                        continue
+                    if SequenceMatcher(None, sa, sb).ratio() >= threshold:
+                        union(pi, pj)
+                        matched = True
+                        break
+                if matched:
+                    break
+
+    clusters: dict[str, list[str]] = {}
+    for p in pdbs:
+        clusters.setdefault(find(p), []).append(p)
+    return list(clusters.values())
+
+
 def main():
+    parser = argparse.ArgumentParser(description="Clean SKEMPI 2.0 + AB-Bind and build zero-leakage splits.")
+    parser.add_argument("--seq_identity", type=float, default=None, help="Optional chain sequence identity clustering threshold (e.g. 0.80)")
+    args = parser.parse_args()
+
     out_pdb_dir = "data/cleaned_pdbs"
     out_split_dir = "data/cleaned_splits"
     rcsb_dir = "data/external/skempi2/PDBs"
@@ -199,25 +290,41 @@ def main():
     full_df = pd.DataFrame(records)
     full_df.to_csv(os.path.join(out_split_dir, "all_clean.csv"), index=False)
 
-    # Group split by PDB (zero complex overlap between train / val / test), stratified by is_antibody
+    # Group split by PDB (or sequence-identity cluster), zero overlap between train / val / test
     rng = random.Random(42)
     pdb_meta = full_df.groupby("pdb")["is_antibody"].any().to_dict()
     ab_pdbs = sorted([k for k, v in pdb_meta.items() if v])
     other_pdbs = sorted([k for k, v in pdb_meta.items() if not v])
-    rng.shuffle(ab_pdbs)
-    rng.shuffle(other_pdbs)
 
-    def _split_list(items, val_frac=0.12, test_frac=0.12):
-        n = len(items)
-        n_test = max(1, int(round(n * test_frac)))
-        n_val = max(1, int(round(n * val_frac)))
-        test_set = set(items[:n_test])
-        val_set = set(items[n_test : n_test + n_val])
-        train_set = set(items[n_test + n_val :])
+    def _split_groups(groups: list[list[str]], val_frac=0.12, test_frac=0.12):
+        rng.shuffle(groups)
+        total = sum(len(g) for g in groups)
+        n_test = max(1, int(round(total * test_frac)))
+        n_val = max(1, int(round(total * val_frac)))
+        test_set, val_set, train_set = set(), set(), set()
+        for g in groups:
+            if len(test_set) < n_test:
+                test_set.update(g)
+            elif len(val_set) < n_val:
+                val_set.update(g)
+            else:
+                train_set.update(g)
         return train_set, val_set, test_set
 
-    ab_tr, ab_va, ab_te = _split_list(ab_pdbs)
-    ot_tr, ot_va, ot_te = _split_list(other_pdbs)
+    if args.seq_identity and 0.0 < args.seq_identity < 1.0:
+        ab_groups = cluster_pdbs_by_sequence_identity(ab_pdbs, out_pdb_dir, threshold=args.seq_identity)
+        ot_groups = cluster_pdbs_by_sequence_identity(other_pdbs, out_pdb_dir, threshold=args.seq_identity)
+        print(
+            f"Sequence clustering (>= {args.seq_identity:.0%}): "
+            f"{len(ab_pdbs)} antibody PDBs -> {len(ab_groups)} clusters; "
+            f"{len(other_pdbs)} general PDBs -> {len(ot_groups)} clusters."
+        )
+    else:
+        ab_groups = [[p] for p in ab_pdbs]
+        ot_groups = [[p] for p in other_pdbs]
+
+    ab_tr, ab_va, ab_te = _split_groups(ab_groups)
+    ot_tr, ot_va, ot_te = _split_groups(ot_groups)
 
     train_pdbs = ab_tr | ot_tr
     val_pdbs = ab_va | ot_va

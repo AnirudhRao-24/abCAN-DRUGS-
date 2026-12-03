@@ -244,6 +244,36 @@ class TestModelProperties(unittest.TestCase):
         self.assertIn("ddg_std", res[0])
         self.assertGreaterEqual(res[0]["ddg_std"], 0.0)
 
+        # Verify uncertainty_scale linearly scales calibrated ddg_std
+        orig_scale = getattr(self.model, "uncertainty_scale", 1.0)
+        try:
+            self.model.uncertainty_scale = 1.0
+            torch.manual_seed(7)
+            r1 = predict_mutations_batch(self.model, self.protein.complex, torch.device("cpu"), ["FA25L"], mc_samples=4)[0]
+            self.model.uncertainty_scale = 10.0
+            torch.manual_seed(7)
+            r2 = predict_mutations_batch(self.model, self.protein.complex, torch.device("cpu"), ["FA25L"], mc_samples=4)[0]
+            self.assertAlmostEqual(r2["ddg_std"], r1["ddg_std"] * 10.0, places=4)
+        finally:
+            self.model.uncertainty_scale = orig_scale
+
+        # Verify cached ESM mode preserves antisymmetry & silent zero
+        esm_cfg = argparse.Namespace(
+            esm="cached", esm_dim=32, uncertainty_scale=1.0, batch_tokens=70, L_max=64,
+            depth=2, vocab_size=21, block_size=32, num_rbf=8, pos_dims=16,
+            k_neighbors=9, hidden_size=32, dropout=0.1, seq_neighbors=30,
+        )
+        esm_model = Decoder(esm_cfg)
+        esm_model.eval()
+        X, _, _, L, M, _ = completize(get_chains_dict("FA25L", copy.deepcopy(self.protein.complex)), esm=None)
+        emb_wt = torch.randn(1, X.size(1), X.size(2), 32)
+        emb_mut = torch.randn(1, X.size(1), X.size(2), 32)
+        with torch.no_grad():
+            self.assertAlmostEqual(esm_model(X, emb_wt, emb_wt, L, M, None).item(), 0.0, places=5)
+            fwd = esm_model(X, emb_wt, emb_mut, L, M, None).item()
+            rev = esm_model(X, emb_mut, emb_wt, L, M, None).item()
+        self.assertAlmostEqual(fwd, -rev, places=5)
+
         hotspots = run_alanine_scan(self.model, self.protein, "A_B", torch.device("cpu"))
         self.assertGreater(len(hotspots), 0)
         self.assertGreaterEqual(hotspots[0]["ddg"], hotspots[-1]["ddg"])
@@ -296,6 +326,19 @@ class TestServerAPIAndProtections(unittest.TestCase):
                 with self.assertRaises(HTTPException) as missing_job:
                     server.get_screen_status("nonexistent")
                 self.assertEqual(missing_job.exception.status_code, 404)
+
+                # Invalid RCSB PDB ID rejects cleanly with 400
+                for bad_id in ["", "123", "TOO_LONG", "12$%"]:
+                    with self.assertRaises(HTTPException) as bad_req:
+                        server.fetch_rcsb_pdb(server.FetchPdbRequest(pdb_id=bad_id))
+                    self.assertEqual(bad_req.exception.status_code, 400)
+
+                # Benchmarks expose m305, antibody_test, and test splits when present
+                bench = server.get_benchmarks()
+                self.assertTrue(bench["available"])
+                self.assertIn("m305", bench["splits"])
+                self.assertIn("antibody_test", bench["splits"])
+                self.assertIn("test", bench["splits"])
 
         asyncio.run(_run())
 

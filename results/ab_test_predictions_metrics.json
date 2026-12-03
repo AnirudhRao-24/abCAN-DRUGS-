@@ -1,0 +1,49 @@
+{
+  "csv": "data/cleaned_splits/antibody_test.csv",
+  "ckpt": "ckpt/pre-trained_model.pt",
+  "mc_samples": 5,
+  "total_rows": 258,
+  "evaluated": 230,
+  "skipped": 28,
+  "skip_reasons": {
+    "exceeds_l_max": 28
+  },
+  "metrics": {
+    "pcc": 0.8513755791955989,
+    "spearman": 0.7473270232890524,
+    "rmse": 0.8014038055375328,
+    "mae": 0.5318070186162404,
+    "r2": 0.717933880558227
+  },
+  "calibration": {
+    "uncertainty_abs_error_pcc": -0.0203,
+    "uncertainty_abs_error_spearman": 0.076,
+    "coverage_1sigma": 0.9435,
+    "coverage_2sigma": 0.9739,
+    "mean_normalized_error_z": 0.3581,
+    "high_uncertainty_has_higher_mae": false,
+    "tertiles": [
+      {
+        "bin": "Low Uncertainty",
+        "count": 77,
+        "mean_std": 1.0717,
+        "mae": 0.5723,
+        "rmse": 0.9605
+      },
+      {
+        "bin": "Medium Uncertainty",
+        "count": 77,
+        "mean_std": 1.7659,
+        "mae": 0.4768,
+        "rmse": 0.6862
+      },
+      {
+        "bin": "High Uncertainty",
+        "count": 76,
+        "mean_std": 2.6411,
+        "mae": 0.5466,
+        "rmse": 0.7293
+      }
+    ]
+  }
+}

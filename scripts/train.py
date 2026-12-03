@@ -49,8 +49,14 @@ def collate_batch(batch: list, device: torch.device):
     max_l = max(item[0][0].size(2) for item in batch)
 
     X = torch.zeros(b_size, max_c, max_l, 4, 3, dtype=torch.float32)
-    oS = torch.zeros(b_size, max_c, max_l, dtype=torch.long)
-    mS = torch.zeros(b_size, max_c, max_l, dtype=torch.long)
+    is_emb = batch[0][0][1].dim() == 4
+    if is_emb:
+        esm_dim = batch[0][0][1].size(3)
+        oS = torch.zeros(b_size, max_c, max_l, esm_dim, dtype=torch.float32)
+        mS = torch.zeros(b_size, max_c, max_l, esm_dim, dtype=torch.float32)
+    else:
+        oS = torch.zeros(b_size, max_c, max_l, dtype=torch.long)
+        mS = torch.zeros(b_size, max_c, max_l, dtype=torch.long)
     L_t = torch.zeros(b_size, max_c, max_l, dtype=torch.float32)
     mask = torch.zeros(b_size, max_c, max_l, dtype=torch.float32)
     targets = torch.empty(b_size, dtype=torch.float32)
@@ -112,11 +118,27 @@ def make_length_bucketed_batches(samples: list, batch_size: int, max_tokens: int
     return batches
 
 
-def build_samples(csv_path: str, pdb_dir: str, l_max: int, limit: int | None = None, antibody_weight: float = 1.0):
+def build_samples(
+    csv_path: str,
+    pdb_dir: str,
+    l_max: int,
+    limit: int | None = None,
+    antibody_weight: float = 1.0,
+    esm_cache_dir: str | None = None,
+):
     """Parse CSV mutations against PDBs and prepare cached feature tensors."""
     df = pd.read_csv(csv_path)
     if limit is not None:
         df = df.head(limit)
+
+    esm_cache = None
+    if esm_cache_dir:
+        idx_path = os.path.join(esm_cache_dir, 'embeddings_by_seq.pt')
+        if not os.path.exists(idx_path):
+            raise FileNotFoundError(
+                f"ESM cache index not found at {idx_path}. Run `python scripts/cache_esm.py` first."
+            )
+        esm_cache = torch.load(idx_path, map_location='cpu')
 
     has_ab_col = 'is_antibody' in df.columns
     protein_cache: dict[tuple[str, str], dict | None] = {}
@@ -156,6 +178,21 @@ def build_samples(csv_path: str, pdb_dir: str, l_max: int, limit: int | None = N
                 skipped += 1
                 continue
             feats = completize(mut_proteins, esm=None)
+            if esm_cache is not None:
+                c_count = len(mut_proteins)
+                l_count = feats[0].size(2)
+                sample_emb_dim = next(iter(esm_cache.values())).size(-1)
+                emb_o = torch.zeros(1, c_count, l_count, sample_emb_dim, dtype=torch.float32)
+                emb_m = torch.zeros(1, c_count, l_count, sample_emb_dim, dtype=torch.float32)
+                for ci, pair in enumerate(mut_proteins):
+                    ori_s = pair['ori_seq']
+                    mut_s = pair['mut_seq']
+                    if ori_s not in esm_cache or mut_s not in esm_cache:
+                        raise ValueError("Missing cached ESM embedding for chain sequence.")
+                    emb_o[0, ci, :len(ori_s)] = esm_cache[ori_s].float()
+                    emb_m[0, ci, :len(mut_s)] = esm_cache[mut_s].float()
+                feats[1] = emb_o
+                feats[2] = emb_m
             feats[-1] = None
             samples.append((feats, torch.tensor([ddg_true], dtype=torch.float32), weight))
         except (MutationMismatchError, ValueError, RuntimeError):
@@ -209,6 +246,37 @@ def evaluate_samples(model, samples, device, batch_size: int = 8, max_tokens: in
     return metrics
 
 
+def calibrate_uncertainty_scale(model, samples, device, mc_samples: int = 5) -> float:
+    """Calibrate MC-dropout std multiplier on validation residuals for ~68% 1-sigma coverage."""
+    if not samples or mc_samples < 2:
+        return 1.0
+    was_training = model.training
+    model.train()
+    y_true, y_pred, y_raw_std = [], [], []
+    ordered = sorted(samples, key=lambda item: (item[0][0].size(1), item[0][0].size(2)))
+    eval_batches = _pack_token_budget_batches(ordered, max_batch_size=8, max_tokens=2000)
+
+    try:
+        with torch.no_grad():
+            for chunk in eval_batches:
+                tensors, targets, _ = collate_batch(chunk, device)
+                passes = [model(*tensors).detach().cpu().view(-1).numpy() for _ in range(mc_samples)]
+                arr = np.stack(passes, axis=0)
+                y_pred.extend(arr.mean(axis=0).tolist())
+                y_raw_std.extend(arr.std(axis=0).tolist())
+                y_true.extend(targets.detach().cpu().tolist())
+    finally:
+        model.train(was_training)
+
+    if not y_true:
+        return 1.0
+    abs_err = np.abs(np.asarray(y_true) - np.asarray(y_pred))
+    raw_std = np.maximum(np.asarray(y_raw_std), 1e-4)
+    ratios = abs_err / raw_std
+    scale = float(np.clip(np.quantile(ratios, 0.6827), 1.0, 25.0))
+    return round(scale, 4)
+
+
 def _window_pcc_loss(preds: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
     if preds.numel() < 3:
         return preds.new_tensor(0.0)
@@ -238,6 +306,7 @@ def main():
     parser.add_argument('--antibody_weight', type=float, default=2.0, help="Sample loss multiplier for antibody complexes")
     parser.add_argument('--patience', type=int, default=6, help="Early-stopping patience on validation score")
     parser.add_argument('--L_max', type=int, default=650)
+    parser.add_argument('--esm_cache_dir', default=None, help="Directory with precomputed ESM-2 embeddings from scripts/cache_esm.py")
     parser.add_argument('--limit', type=int, default=None, help="Optional max rows per split (for smoke tests)")
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--strict_deterministic', action='store_true', help="Force strict deterministic CUDA kernels (slower)")
@@ -249,7 +318,9 @@ def main():
     print(f"Training on device: {device} (seed={args.seed})")
 
     config_dict = {
-        'esm': None,
+        'esm': 'cached' if args.esm_cache_dir else None,
+        'esm_dim': 1280,
+        'uncertainty_scale': 1.0,
         'batch_tokens': 70,
         'L_max': args.L_max,
         'depth': 4,
@@ -268,7 +339,10 @@ def main():
         resume_ckpt = torch.load(args.resume, map_location=device)
         config_dict = dict(resume_ckpt['config'])
         config_dict['L_max'] = max(int(config_dict.get('L_max', 450)), int(args.L_max))
-        print(f"Resuming/fine-tuning from {args.resume} (L_max={config_dict['L_max']})")
+        if args.esm_cache_dir:
+            config_dict['esm'] = 'cached'
+            config_dict['esm_dim'] = int(config_dict.get('esm_dim', 1280))
+        print(f"Resuming/fine-tuning from {args.resume} (L_max={config_dict['L_max']}, esm={config_dict.get('esm')})")
 
     config = argparse.Namespace(**config_dict)
     model = Decoder(config).to(device)
@@ -276,9 +350,21 @@ def main():
         model.load_state_dict(resume_ckpt['model_state'], strict=False)
 
     train_samples = build_samples(
-        args.train_csv, args.pdb_dir, config.L_max, limit=args.limit, antibody_weight=args.antibody_weight
+        args.train_csv,
+        args.pdb_dir,
+        config.L_max,
+        limit=args.limit,
+        antibody_weight=args.antibody_weight,
+        esm_cache_dir=args.esm_cache_dir,
     )
-    val_samples = build_samples(args.val_csv, args.pdb_dir, config.L_max, limit=args.limit, antibody_weight=1.0)
+    val_samples = build_samples(
+        args.val_csv,
+        args.pdb_dir,
+        config.L_max,
+        limit=args.limit,
+        antibody_weight=1.0,
+        esm_cache_dir=args.esm_cache_dir,
+    )
 
     if not train_samples:
         print("No valid training samples found. Exiting.")
@@ -460,11 +546,23 @@ def main():
     pd.DataFrame(history).to_csv(history_csv, index=False)
     print(f"Saved training curve to {history_csv}")
 
+    best_ckpt = torch.load(args.save_path, map_location=device)
+    model.load_state_dict(best_ckpt['model_state'], strict=False)
+    calibrated_scale = 1.0
+    if val_samples:
+        calibrated_scale = calibrate_uncertainty_scale(model, val_samples, device, mc_samples=5)
+        print(f"Calibrated MC-Dropout uncertainty_scale on val split: {calibrated_scale:.4f}")
+    model.uncertainty_scale = calibrated_scale
+    config_dict['uncertainty_scale'] = calibrated_scale
+    best_ckpt['uncertainty_scale'] = calibrated_scale
+    best_ckpt.setdefault('config', {})['uncertainty_scale'] = calibrated_scale
+    best_ckpt.setdefault('training_metadata', {})['uncertainty_scale'] = calibrated_scale
+    best_ckpt['history'] = history
+    torch.save(best_ckpt, args.save_path)
+
     test_summary = None
-    if args.test_csv and os.path.exists(args.test_csv):
+    if args.test_csv and os.path.exists(args.test_csv) and config.esm != 'cached':
         print(f"\nEvaluating best checkpoint ({args.save_path}) on held-out test split {args.test_csv}...")
-        best_ckpt = torch.load(args.save_path, map_location=device)
-        model.load_state_dict(best_ckpt['model_state'], strict=False)
         model.eval()
 
         test_df = pd.read_csv(args.test_csv)
