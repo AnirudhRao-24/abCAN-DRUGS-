@@ -32,7 +32,7 @@ import {
   X,
 } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_BASE || (import.meta.env.DEV ? 'http://localhost:8000' : '');
+const API_BASE = import.meta.env.VITE_API_BASE || '';
 
 const getInterpretation = (ddg) => {
   if (ddg === undefined || ddg === null) {
@@ -160,6 +160,25 @@ function App() {
   const fileInputRef = useRef(null);
   const resultsRef = useRef(null);
   const onResidueClickRef = useRef(null);
+  const pdbFileRef = useRef(pdbFile);
+  const studioLightRef = useRef(studioLight);
+  const isSpinningRef = useRef(isSpinning);
+  const loadPdbRef = useRef(null);
+  const pdbLoadSeqRef = useRef(0);
+  const bootstrappedRef = useRef(false);
+  const startupErrorRef = useRef(false);
+
+  useEffect(() => {
+    pdbFileRef.current = pdbFile;
+  }, [pdbFile]);
+
+  useEffect(() => {
+    studioLightRef.current = studioLight;
+  }, [studioLight]);
+
+  useEffect(() => {
+    isSpinningRef.current = isSpinning;
+  }, [isSpinning]);
 
   const isViewerPage = page === 'workbench';
 
@@ -212,10 +231,13 @@ function App() {
       const params = requestedChains ? { chains: requestedChains } : {};
       const res = await axios.get(`${API_BASE}/structures/${encodeURIComponent(filename)}/inspect`, { params });
       applyInspectionData(res.data);
+      return true;
     } catch (e) {
       setErrorMsg(`Failed to inspect '${filename}': ${extractErrorMessage(e)}`);
+      return false;
+    } finally {
+      setInspecting(false);
     }
-    setInspecting(false);
   }, [applyInspectionData]);
 
   const applyViewerStyle = useCallback(
@@ -330,17 +352,23 @@ function App() {
 
   const loadPdb = useCallback(
     async (filename) => {
-      if (!viewerRef.current) return;
+      const targetViewer = viewerRef.current;
+      if (!targetViewer) return;
+      const reqSeq = ++pdbLoadSeqRef.current;
       try {
         const response = await axios.get(`${API_BASE}/pdb/${encodeURIComponent(filename)}`, {
           responseType: 'text',
         });
-        viewerRef.current.clear();
-        viewerRef.current.addModel(response.data, 'pdb');
+        if (viewerRef.current !== targetViewer || pdbLoadSeqRef.current !== reqSeq) return;
+        targetViewer.clear();
+        targetViewer.addModel(response.data, 'pdb');
         applyViewerStyle(activeTargetSelsRef.current);
-        viewerRef.current.zoomTo();
-        viewerRef.current.render();
+        targetViewer.zoomTo();
+        targetViewer.render();
+        startupErrorRef.current = false;
       } catch (e) {
+        if (viewerRef.current !== targetViewer || pdbLoadSeqRef.current !== reqSeq) return;
+        startupErrorRef.current = !bootstrappedRef.current;
         setErrorMsg(`Failed to load PDB '${filename}': ${extractErrorMessage(e)}`);
       }
     },
@@ -348,37 +376,70 @@ function App() {
   );
 
   useEffect(() => {
-    axios
-      .get(`${API_BASE}/health`)
-      .then((res) => setHealth(res.data))
-      .catch(() => setHealth({ status: 'offline' }));
-    axios
-      .get(`${API_BASE}/structures`)
-      .then((res) => setStructures(res.data?.structures || []))
-      .catch(() => {});
-    axios
-      .get(`${API_BASE}/structures/${encodeURIComponent('1a22.pdb')}/inspect`)
-      .then((res) => applyInspectionData(res.data))
-      .catch(() => {});
-  }, [applyInspectionData]);
+    loadPdbRef.current = loadPdb;
+  }, [loadPdb]);
 
   useEffect(() => {
-    if (isViewerPage && containerRef.current && !viewerRef.current) {
-      viewerRef.current = $3Dmol.createViewer(containerRef.current, {
-        backgroundColor: studioLight ? '#eff2f7' : '#14161c',
-      });
-      loadPdb(pdbFile);
-      if (isSpinning) {
-        viewerRef.current.spin('vy', 0.6);
+    let cancelled = false;
+    let retryTimer = null;
+
+    const bootstrap = async () => {
+      try {
+        const healthRes = await axios.get(`${API_BASE}/health`);
+        if (cancelled) return;
+        const healthData = healthRes.data;
+        setHealth(healthData);
+
+        if (healthData?.model_loaded) {
+          if (!bootstrappedRef.current) {
+            bootstrappedRef.current = true;
+            await Promise.all([
+              fetchStructures(),
+              inspectStructure(pdbFileRef.current),
+            ]);
+            if (cancelled) return;
+            setErrorMsg(null);
+            loadPdbRef.current?.(pdbFileRef.current);
+          }
+          return;
+        }
+      } catch {
+        if (cancelled) return;
+        setHealth({ status: 'offline' });
       }
+      retryTimer = setTimeout(bootstrap, 2000);
+    };
+
+    bootstrap();
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
+  }, [fetchStructures, inspectStructure]);
+
+  useEffect(() => {
+    if (!isViewerPage || !containerRef.current) return undefined;
+    const container = containerRef.current;
+    container.replaceChildren();
+    const viewer = $3Dmol.createViewer(container, {
+      backgroundColor: studioLightRef.current ? '#eff2f7' : '#14161c',
+    });
+    viewerRef.current = viewer;
+    if (bootstrappedRef.current) {
+      loadPdbRef.current?.(pdbFileRef.current);
+    }
+    if (isSpinningRef.current) {
+      viewer.spin('vy', 0.6);
     }
     return () => {
-      if (!isViewerPage && viewerRef.current) {
-        viewerRef.current.spin(false);
+      viewer.spin(false);
+      viewer.clear();
+      container.replaceChildren();
+      if (viewerRef.current === viewer) {
         viewerRef.current = null;
       }
     };
-  }, [isViewerPage, pdbFile, loadPdb, studioLight, isSpinning]);
+  }, [isViewerPage]);
 
   useEffect(() => {
     if (!isViewerPage || !containerRef.current || typeof ResizeObserver === 'undefined') return undefined;
@@ -455,7 +516,7 @@ function App() {
 
   // Antibody residue options for dropdowns
   const antibodyResidueOptions = useMemo(() => {
-    if (!structureMeta?.residues_by_chain) return [];
+    if (!structureMeta?.residues_by_chain) return { iface: [], nonIface: [], all: [] };
     const { ab } = parseChainGroups(chainsStr);
     const iface = [];
     const nonIface = [];
@@ -552,10 +613,12 @@ function App() {
       return;
     }
     setErrorMsg(null);
-    const nextChains = `${ab}_${ag}`;
-    setChainRoles(nextRoles);
-    setChainsStr(nextChains);
     setSelectedExplanation(null);
+    setResults([]);
+    setScreenResults([]);
+    setScreenMatrix([]);
+    setAlanineResults([]);
+    const nextChains = `${ab}_${ag}`;
     await inspectStructure(pdbFile, nextChains);
   };
 
@@ -565,6 +628,10 @@ function App() {
     const swapped = `${ag.join('')}_${ab.join('')}`;
     setErrorMsg(null);
     setSelectedExplanation(null);
+    setResults([]);
+    setScreenResults([]);
+    setScreenMatrix([]);
+    setAlanineResults([]);
     await inspectStructure(pdbFile, swapped);
   };
 
@@ -580,7 +647,6 @@ function App() {
 
     const formData = new FormData();
     formData.append('file', file);
-    formData.append('chains', chainsStr.trim());
 
     try {
       const res = await axios.post(`${API_BASE}/upload`, formData, {
@@ -591,7 +657,7 @@ function App() {
       } else {
         setPdbFile(res.data.filename);
         await fetchStructures();
-        await inspectStructure(res.data.filename);
+        await inspectStructure(res.data.filename, res.data.chains);
         await loadPdb(res.data.filename);
       }
     } catch (err) {
@@ -663,11 +729,17 @@ function App() {
     setRunHistory((prev) => [entry, ...prev].slice(0, 10));
   };
 
-  const handleLoadHistoryRun = (runId) => {
+  const handleLoadHistoryRun = async (runId) => {
     const found = runHistory.find((h) => h.id === runId);
     if (!found) return;
+    setErrorMsg(null);
     setWorkflowMode(found.mode);
     setSelectedExplanation(null);
+    if (found.pdb !== pdbFile || found.chains !== chainsStr) {
+      setPdbFile(found.pdb);
+      await inspectStructure(found.pdb, found.chains);
+      await loadPdb(found.pdb);
+    }
     if (found.mode === 'screen') {
       setScreenResults(found.rows);
       setScreenMatrix(found.matrixRows || found.rows);
@@ -693,10 +765,7 @@ function App() {
       if (selections.length === 1) {
         viewerRef.current.zoomTo(selections[0]);
       } else if (selections.length > 1) {
-        viewerRef.current.zoomTo({
-          chain: [...new Set(selections.map((s) => s.chain))],
-          resi: selections.map((s) => s.resi),
-        });
+        viewerRef.current.zoomTo({ or: selections });
       }
       viewerRef.current.render();
 
@@ -711,10 +780,19 @@ function App() {
           return;
         }
         if (res.data?.contexts) {
+          const activeList =
+            workflowMode === 'screen'
+              ? screenResults.length > 0
+                ? screenResults
+                : screenMatrix
+              : workflowMode === 'alanine'
+              ? alanineResults
+              : results;
           const match =
+            activeList.find((r) => r.mutation === mutationStr) ||
+            screenMatrix.find((r) => r.mutation === mutationStr) ||
             results.find((r) => r.mutation === mutationStr) ||
             screenResults.find((r) => r.mutation === mutationStr) ||
-            screenMatrix.find((r) => r.mutation === mutationStr) ||
             alanineResults.find((r) => r.mutation === mutationStr);
           setSelectedExplanation({
             mutationStr,
@@ -727,7 +805,7 @@ function App() {
         setErrorMsg(`Explanation fetch failed: ${extractErrorMessage(e)}`);
       }
     },
-    [applyViewerStyle, pdbFile, chainsStr, results, screenResults, screenMatrix, alanineResults]
+    [applyViewerStyle, pdbFile, chainsStr, workflowMode, results, screenResults, screenMatrix, alanineResults]
   );
 
   const focusContactPair = (mutChain, mutPos, partnerChain, partnerPos) => {
@@ -1161,9 +1239,11 @@ function App() {
                 { id: 'antibody_test', label: 'Unseen Antibodies' },
                 { id: 'test', label: 'Unseen General Proteins' },
               ].filter((s) => benchmarks.splits?.[s.id]?.summary?.metrics);
+              const activeSplitId = benchmarks.splits?.[benchmarkSplit]?.summary?.metrics
+                ? benchmarkSplit
+                : availableSplits[0]?.id;
               const activeEntry =
-                benchmarks.splits?.[benchmarkSplit] ||
-                (availableSplits[0] ? benchmarks.splits[availableSplits[0].id] : null) || {
+                (activeSplitId ? benchmarks.splits[activeSplitId] : null) || {
                   summary: benchmarks.summary,
                   points: benchmarks.points,
                 };
@@ -1183,8 +1263,8 @@ function App() {
                         <button
                           key={sp.id}
                           type="button"
-                          className={`btn-secondary btn-compact ${benchmarkSplit === sp.id ? 'active-chip' : ''}`}
-                          style={benchmarkSplit === sp.id ? { borderColor: 'var(--apple-blue)', color: 'var(--apple-blue)', fontWeight: 600 } : undefined}
+                          className={`btn-secondary btn-compact ${activeSplitId === sp.id ? 'active-chip' : ''}`}
+                          style={activeSplitId === sp.id ? { borderColor: 'var(--apple-blue)', color: 'var(--apple-blue)', fontWeight: 600 } : undefined}
                           onClick={() => setBenchmarkSplit(sp.id)}
                         >
                           {sp.label}
