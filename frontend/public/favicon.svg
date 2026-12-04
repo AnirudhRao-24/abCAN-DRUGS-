@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#1e293b" />
+    </linearGradient>
+    <linearGradient id="liquid" x1="20" y1="34" x2="44" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)" stroke="#334155" stroke-width="2" />
+  <path
+    d="M21 35 H45 V45 C45 48.866 41.866 52 38 52 H26 C22.134 52 19 48.866 19 45 V35 Z"
+    fill="url(#liquid)"
+    opacity="0.9"
+  />
+  <path
+    d="M15 15 H45 V45 C45 48.866 41.866 52 38 52 H26 C22.134 52 19 48.866 19 45 V22 L15 15 Z"
+    stroke="#f8fafc"
+    stroke-width="3.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <line x1="36" y1="26" x2="45" y2="26" stroke="#e2e8f0" stroke-width="2.4" stroke-linecap="round" />
+  <line x1="38" y1="33" x2="45" y2="33" stroke="#e2e8f0" stroke-width="2.4" stroke-linecap="round" />
+  <line x1="36" y1="40" x2="45" y2="40" stroke="#e2e8f0" stroke-width="2.4" stroke-linecap="round" />
+  <circle cx="28" cy="43" r="2.3" fill="#ecfeff" />
+  <circle cx="34" cy="39" r="1.6" fill="#ecfeff" />
+  <circle cx="30" cy="29" r="2" fill="#38bdf8" />
+</svg>
