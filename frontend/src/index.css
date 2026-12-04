@@ -501,8 +501,8 @@ body,
 }
 
 .results-rail.expanded {
-  width: 560px;
-  min-width: 460px;
+  width: min(560px, 42vw);
+  min-width: 380px;
   max-width: 660px;
 }
 
@@ -1180,7 +1180,7 @@ body,
 }
 
 .hud-top-left.with-popover {
-  max-width: calc(100% - 365px);
+  max-width: max(200px, calc(100% - 365px));
 }
 
 .hud-title-row {
@@ -1613,8 +1613,8 @@ body,
     min-width: 290px;
   }
   .results-rail.expanded {
-    width: 460px;
-    min-width: 360px;
+    width: min(460px, 42vw);
+    min-width: 320px;
   }
 }
 
@@ -1635,7 +1635,9 @@ body,
     padding: 0.65rem 0.65rem 0;
   }
   .results-rail {
+    height: 420px;
     min-height: 380px;
+    max-height: 460px;
   }
   .viewport-wrapper {
     min-height: 420px;
