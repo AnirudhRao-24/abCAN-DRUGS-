@@ -331,6 +331,24 @@ class TestServerAPIAndProtections(unittest.TestCase):
                 finally:
                     server.MAX_UPLOAD_BYTES = orig_limit
 
+                # Upload without explicit chains auto-infers HL_A
+                hl_lines = []
+                serial = 1
+                for chain_id, y_off in [("H", 0.0), ("L", 3.5), ("A", 7.0)]:
+                    for aname, dx, dy in [("N", 0.0, 0.0), ("CA", 1.4, 0.0), ("C", 2.0, 1.2), ("O", 1.5, 2.3)]:
+                        hl_lines.append(_pdb_atom_line(serial, aname, "ALA", chain_id, 1, " ", dx, y_off + dy, 0.0))
+                        serial += 1
+                hl_name = "ci_infer_hla.pdb"
+                hl_upload = UploadFile(filename=hl_name, file=io.BytesIO("".join(hl_lines).encode("utf-8")))
+                try:
+                    inferred_up = server.upload_pdb(file=hl_upload, chains=None)
+                    self.assertEqual(inferred_up["chains"], "HL_A")
+                finally:
+                    (server.UPLOAD_DIR / hl_name).unlink(missing_ok=True)
+                    with server.CACHE_LOCK:
+                        for k in [k for k in server.PROTEINS_OBJ_CACHE if k[0] == hl_name]:
+                            del server.PROTEINS_OBJ_CACHE[k]
+
                 # Chain-role swap (A_B -> B_A) updates interface positions & cache
                 insp_ab = server.inspect_structure("1a22.pdb", chains="A_B")
                 insp_ba = server.inspect_structure("1a22.pdb", chains="B_A")
