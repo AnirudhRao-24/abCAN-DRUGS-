@@ -310,6 +310,9 @@ def _infer_default_chains_from_bytes(raw_bytes: bytes, pdb_key: str, requested_c
             if ch not in seen:
                 seen.add(ch)
                 chains_found.append(ch)
+    if "H" in seen and "L" in seen and len(chains_found) >= 3:
+        rest = "".join(c for c in chains_found if c not in {"H", "L"})
+        return f"HL_{rest}"
     if len(chains_found) >= 2:
         return f"{chains_found[0]}_{chains_found[1]}"
     return "A_B"
@@ -350,12 +353,14 @@ def _stage_validated_pdb(safe_name: str, raw_bytes: bytes, chains: str) -> dict:
 
 
 @app.post("/upload")
-def upload_pdb(file: UploadFile = File(...), chains: str = Form("A_B")):
+def upload_pdb(file: UploadFile = File(...), chains: Optional[str] = Form(None)):
     safe_name = sanitize_pdb_filename(file.filename or "")
-    try:
-        parse_chains_info(chains.strip())
-    except ValueError as exc:
-        return {"error": str(exc)}
+    requested_chains = (chains or "").strip()
+    if requested_chains:
+        try:
+            parse_chains_info(requested_chains)
+        except ValueError as exc:
+            return {"error": str(exc)}
 
     chunks = []
     total_size = 0
@@ -372,8 +377,12 @@ def upload_pdb(file: UploadFile = File(...), chains: str = Form("A_B")):
         chunks.append(chunk)
 
     raw_bytes = b"".join(chunks)
+    effective_chains = requested_chains or _infer_default_chains_from_bytes(
+        raw_bytes, Path(safe_name).stem, None
+    )
     try:
-        staged = _stage_validated_pdb(safe_name, raw_bytes, chains.strip())
+        parse_chains_info(effective_chains)
+        staged = _stage_validated_pdb(safe_name, raw_bytes, effective_chains)
     except HTTPException:
         raise
     except Exception as exc:
