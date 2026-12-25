@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/AnirudhRao-24/abCAN-DRUGS-/actions/workflows/ci.yml/badge.svg)](https://github.com/AnirudhRao-24/abCAN-DRUGS-/actions/workflows/ci.yml)
 
-![abCAN Architecture](data/architecture.png)
+![abCAN Architecture](data/architecture.png
 
 **abCAN-DRUGS** is an end-to-end geometric deep learning platform and interactive 3D molecular workbench for predicting how amino-acid mutations change antibody–antigen binding affinity ($\Delta\Delta G$, in kcal/mol) — **requiring only the wild-type complex structure (`.pdb`) and target mutations**, without needing mutant crystal structures.
 
